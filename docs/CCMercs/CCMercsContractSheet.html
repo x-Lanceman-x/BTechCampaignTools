@@ -2768,12 +2768,18 @@ function updateBonusHighlight() {
 // LEDGER
 // ─────────────────────────────────────────
 function getCurrentMonth() {
+  // New rows take the month of the last ledger row that has a month number
+  const rows = data.ledger || [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const found = String(rows[i].month == null ? '' : rows[i].month).match(/\d+/);
+    if (found) { data.currentMonth = parseInt(found[0], 10); return data.currentMonth; }
+  }
   if (!data.currentMonth) data.currentMonth = 1;
   return data.currentMonth;
 }
 
 function startNewMonth() {
-  data.currentMonth = (data.currentMonth || 1) + 1;
+  data.currentMonth = getCurrentMonth() + 1;
   const m = data.currentMonth;
   data.ledger.push({ month: String(m), event: '— START OF MONTH ' + m + ' —', cost:'', cover:'', paid:'', rep:'' });
   save();
