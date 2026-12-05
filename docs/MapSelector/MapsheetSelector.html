@@ -125,6 +125,14 @@
   .map-name{flex:1;font-size:0.95rem;}
   .map-src{color:var(--dim);font-size:0.82rem;font-style:italic;flex-shrink:0;}
 
+  .map-list li.locked{border-color:var(--accent);}
+  .lock-btn{
+    background:none;border:1px solid var(--line);color:var(--dim);
+    border-radius:4px;padding:4px 10px;font-size:0.78rem;cursor:pointer;flex-shrink:0;
+  }
+  .lock-btn:hover{border-color:var(--accent);color:var(--text);}
+  .lock-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#1a1206;font-weight:700;}
+  .link-btn{background:none;border:none;color:var(--accent);cursor:pointer;font-size:0.82rem;padding:0;margin-left:6px;text-decoration:underline;}
   .empty{color:var(--dim);font-size:0.9rem;padding:8px 0;}
 
   footer{color:var(--dim);font-size:0.78rem;text-align:center;margin-top:8px;}
@@ -254,72 +262,111 @@ terrainSelect.innerHTML = '<option value="random">Random (2D6 roll)</option>' +
 
 function d6(){ return 1 + Math.floor(Math.random()*6); }
 
+let state = {terrain:null, maps:[], dropped:0, requested:0};
+
 function rollMaps(){
   const count = clampCount(countInput.value);
   countInput.value = count;
-
   const chosen = terrainSelect.value;
-  let d1, d2, total, primary, table, terrainName;
-  if(chosen === 'random'){
-    d1 = d6(); d2 = d6();
-    total = d1 + d2;
-    primary = PRIMARY[total];
-    table = TABLES[primary.table];
-    terrainName = primary.terrain;
-  } else {
-    primary = {table: Number(chosen)};
-    table = TABLES[chosen];
-    terrainName = table.name;
-  }
-
   const noDupes = document.getElementById('noDupes').checked;
-  const uniqueCount = new Set(Object.values(table.sheets)).size;
-  const target = noDupes ? Math.min(count, uniqueCount) : count;
-  const mapRolls = [];
-  const used = new Set();
-  while(mapRolls.length < target){
-    const r = d6();
-    const name = table.sheets[r];
-    if(noDupes && used.has(name)) continue; // reroll duplicates
+
+  // Terrain: rerolled every time when set to Random, even with locked maps
+  let terrain;
+  if(chosen === 'random'){
+    const d1 = d6(), d2 = d6(), total = d1 + d2;
+    terrain = {mode:'random', d1, d2, total, tableId:PRIMARY[total].table, name:PRIMARY[total].terrain};
+  } else {
+    const tableId = Number(chosen);
+    terrain = {mode:'selected', tableId, name:TABLES[tableId].name};
+  }
+  const table = TABLES[terrain.tableId];
+
+  // Keep locked maps in their slots; everything else gets rerolled
+  const slots = state.maps.map(m => m.locked ? m : null);
+  while(slots.length > count && slots[slots.length-1] === null) slots.pop();
+  while(slots.length < count) slots.push(null);
+
+  const used = new Set(slots.filter(Boolean).map(m => m.name));
+  const needed = slots.filter(m => m === null).length;
+  let fill = needed;
+  if(noDupes){
+    const avail = [...new Set(Object.values(table.sheets))].filter(n => !used.has(n)).length;
+    fill = Math.min(needed, avail);
+  }
+  let dropped = 0;
+  for(let i=0;i<slots.length;i++){
+    if(slots[i] !== null) continue;
+    if(fill <= 0){ slots[i] = undefined; dropped++; continue; }
+    let r, name;
+    do { r = d6(); name = table.sheets[r]; } while(noDupes && used.has(name));
     used.add(name);
-    mapRolls.push({roll:r, name});
+    slots[i] = {roll:r, name, tableId:terrain.tableId, terrainName:terrain.name, locked:false};
+    fill--;
   }
 
+  state = {terrain, maps:slots.filter(Boolean), dropped:noDupes ? dropped : 0, requested:count};
+  render();
+}
+
+function render(){
   results.innerHTML = '';
+  if(!state.terrain) return;
+  const t = state.terrain;
+  const table = TABLES[t.tableId];
 
   const terrainRow = document.createElement('div');
   terrainRow.className = 'terrain-row';
-  const diceHtml = chosen === 'random'
-    ? `<div class="dice-pair"><div class="die">${d1}</div><div class="die">${d2}</div></div>` : '';
-  const totalHtml = chosen === 'random'
-    ? `<span class="roll-total">(2D6 = ${total})</span>`
+  const diceHtml = t.mode === 'random'
+    ? `<div class="dice-pair"><div class="die">${t.d1}</div><div class="die">${t.d2}</div></div>` : '';
+  const totalHtml = t.mode === 'random'
+    ? `<span class="roll-total">(2D6 = ${t.total})</span>`
     : `<span class="roll-total">(selected)</span>`;
   terrainRow.innerHTML = `
     ${diceHtml}
     <div class="terrain-info">
-      <div class="label">${chosen === 'random' ? 'PRIMARY TERRAIN' : 'TERRAIN'} &mdash; TABLE ${primary.table}: ${table.name.toUpperCase()}${table.note ? ' &middot; ' + table.note : ''}</div>
-      <div class="value">${terrainName}${totalHtml}</div>
+      <div class="label">${t.mode === 'random' ? 'PRIMARY TERRAIN' : 'TERRAIN'} &mdash; TABLE ${t.tableId}: ${table.name.toUpperCase()}${table.note ? ' &middot; ' + table.note : ''}</div>
+      <div class="value">${t.name}${totalHtml}</div>
     </div>
   `;
   results.appendChild(terrainRow);
 
   const list = document.createElement('ul');
   list.className = 'map-list';
-  mapRolls.forEach((m, i) => {
+  state.maps.forEach((m, i) => {
     const li = document.createElement('li');
+    if(m.locked) li.classList.add('locked');
+    const tag = m.tableId !== t.tableId ? `<div class="map-src">${m.terrainName}</div>` : '';
     li.innerHTML = `
       <div class="die">${m.roll}</div>
       <div class="map-idx">#${i+1}</div>
       <div class="map-name">${m.name}</div>
+      ${tag}
+      <button type="button" class="lock-btn" aria-pressed="${m.locked}">${m.locked ? 'Locked' : 'Lock'}</button>
     `;
+    li.querySelector('.lock-btn').addEventListener('click', () => {
+      m.locked = !m.locked;
+      render();
+    });
     list.appendChild(li);
   });
   results.appendChild(list);
 
-  if(noDupes && target < count){
+  const anyLocked = state.maps.some(m => m.locked);
+  if(anyLocked || state.dropped > 0){
     const note = document.createElement('div');
     note.className = 'note';
-    note.textContent = `This table only has ${uniqueCount} unique mapsheets, so ${target} were drawn instead of ${count}.`;
+    let text = '';
+    if(state.dropped > 0){
+      text = `Not enough unique mapsheets available, so ${state.maps.length} were drawn instead of ${state.requested}. `;
+    }
+    if(anyLocked) text += 'Locked maps stay put on the next roll.';
+    note.textContent = text;
+    if(anyLocked){
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'link-btn'; b.textContent = 'Unlock all';
+      b.addEventListener('click', () => { state.maps.forEach(m => m.locked = false); render(); });
+      note.appendChild(b);
+    }
     results.appendChild(note);
   }
 }
