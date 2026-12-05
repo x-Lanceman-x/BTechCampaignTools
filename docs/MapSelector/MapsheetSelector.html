@@ -61,6 +61,18 @@
   }
   .stepper input:focus{outline:none;}
 
+  .select{
+    background:var(--panel-2);color:var(--text);
+    border:1px solid var(--line);border-radius:4px;
+    height:40px;padding:0 10px;font-size:0.95rem;
+  }
+  .select:focus{outline:1px solid var(--accent);}
+  .check{
+    display:flex;align-items:center;gap:8px;height:40px;
+    font-size:0.9rem;color:var(--text);cursor:pointer;user-select:none;
+  }
+  .check input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;}
+  .note{color:var(--dim);font-size:0.82rem;margin-top:12px;}
   .roll-btn{
     background:var(--accent);
     color:#1a1206;
@@ -138,6 +150,11 @@
           <button type="button" id="inc" aria-label="Increase">+</button>
         </div>
       </div>
+      <div class="field">
+        <label for="terrain">Terrain category</label>
+        <select id="terrain" class="select"></select>
+      </div>
+      <label class="check"><input type="checkbox" id="noDupes"> Avoid duplicates</label>
       <button class="roll-btn" id="rollBtn">Roll Maps</button>
     </div>
   </div>
@@ -146,7 +163,7 @@
     <div class="empty">Set a map count and roll to generate a terrain and mapsheet set.</div>
   </div>
 
-  <footer>2D6 on the primary terrain table, then 1D6 per mapsheet on that terrain's table.</footer>
+  <footer>Leave terrain on Random to roll 2D6 on the primary terrain table, or pick a category. Then 1D6 per mapsheet.</footer>
 </div>
 
 <script>
@@ -189,7 +206,7 @@ const TABLES = {
     1:"Woodland (Mercenaries)", 2:"Scattered Woods (Mercenaries)", 3:"Grassland #3 (AGOAC)",
     4:"Rolling Hills #2 (CI)", 5:"Desert #3 (AGOAC)", 6:"Rolling Hills #1 (MP: Grasslands)"
   }},
-  7:{name:"Light Urban", sheets:{
+  7:{name:"Light Urban / Industrial", sheets:{
     1:"River CommCenter (MP: Grasslands)", 2:"Park District (MP: City)", 3:"Central Park (MP: City)",
     4:"AeroBase #1 (MP: Deserts)", 5:"AeroBase #2 (MP: Deserts)", 6:"Roundabout (MP: City)"
   }},
@@ -227,35 +244,57 @@ countInput.addEventListener('change', () => {
   countInput.value = clampCount(countInput.value);
 });
 
+const terrainSelect = document.getElementById('terrain');
+terrainSelect.innerHTML = '<option value="random">Random (2D6 roll)</option>' +
+  Object.keys(TABLES).map(k => `<option value="${k}">${TABLES[k].name}</option>`).join('');
+
 function d6(){ return 1 + Math.floor(Math.random()*6); }
 
 function rollMaps(){
   const count = clampCount(countInput.value);
   countInput.value = count;
 
-  const d1 = d6(), d2 = d6();
-  const total = d1 + d2;
-  const primary = PRIMARY[total];
-  const table = TABLES[primary.table];
+  const chosen = terrainSelect.value;
+  let d1, d2, total, primary, table, terrainName;
+  if(chosen === 'random'){
+    d1 = d6(); d2 = d6();
+    total = d1 + d2;
+    primary = PRIMARY[total];
+    table = TABLES[primary.table];
+    terrainName = primary.terrain;
+  } else {
+    primary = {table: Number(chosen)};
+    table = TABLES[chosen];
+    terrainName = table.name;
+  }
 
+  const noDupes = document.getElementById('noDupes').checked;
+  const uniqueCount = new Set(Object.values(table.sheets)).size;
+  const target = noDupes ? Math.min(count, uniqueCount) : count;
   const mapRolls = [];
-  for(let i=0;i<count;i++){
+  const used = new Set();
+  while(mapRolls.length < target){
     const r = d6();
-    mapRolls.push({roll:r, name: table.sheets[r]});
+    const name = table.sheets[r];
+    if(noDupes && used.has(name)) continue; // reroll duplicates
+    used.add(name);
+    mapRolls.push({roll:r, name});
   }
 
   results.innerHTML = '';
 
   const terrainRow = document.createElement('div');
   terrainRow.className = 'terrain-row';
+  const diceHtml = chosen === 'random'
+    ? `<div class="dice-pair"><div class="die">${d1}</div><div class="die">${d2}</div></div>` : '';
+  const totalHtml = chosen === 'random'
+    ? `<span class="roll-total">(2D6 = ${total})</span>`
+    : `<span class="roll-total">(selected)</span>`;
   terrainRow.innerHTML = `
-    <div class="dice-pair">
-      <div class="die">${d1}</div>
-      <div class="die">${d2}</div>
-    </div>
+    ${diceHtml}
     <div class="terrain-info">
-      <div class="label">PRIMARY TERRAIN &mdash; TABLE ${primary.table}: ${table.name.toUpperCase()}${table.note ? ' &middot; ' + table.note : ''}</div>
-      <div class="value">${primary.terrain}<span class="roll-total">(2D6 = ${total})</span></div>
+      <div class="label">${chosen === 'random' ? 'PRIMARY TERRAIN' : 'TERRAIN'} &mdash; TABLE ${primary.table}: ${table.name.toUpperCase()}${table.note ? ' &middot; ' + table.note : ''}</div>
+      <div class="value">${terrainName}${totalHtml}</div>
     </div>
   `;
   results.appendChild(terrainRow);
@@ -272,6 +311,13 @@ function rollMaps(){
     list.appendChild(li);
   });
   results.appendChild(list);
+
+  if(noDupes && target < count){
+    const note = document.createElement('div');
+    note.className = 'note';
+    note.textContent = `This table only has ${uniqueCount} unique mapsheets, so ${target} were drawn instead of ${count}.`;
+    results.appendChild(note);
+  }
 }
 
 rollBtn.addEventListener('click', rollMaps);
