@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mapsheet Selector</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c9a227">
+<link rel="icon" type="image/png" sizes="16x16" href="Map16.png">
+<link rel="apple-touch-icon" href="Map192.png">
 <style>
   :root{
     --bg:#12161a;
@@ -321,6 +325,11 @@ function rollMaps(){
 }
 
 rollBtn.addEventListener('click', rollMaps);
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+  });
+}
 </script>
 </body>
 </html>
