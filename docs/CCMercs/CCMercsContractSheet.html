@@ -1547,6 +1547,12 @@
         <span style="font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--text-dim)">Avg Handicap</span>
         <span style="font-family:'Share Tech Mono',monospace;font-size:22px;font-weight:700;color:var(--gold)" id="deployment-avg-handicap">—</span>
       </div>
+      <div id="deployment-opp-handicap-divider" style="width:1px;height:36px;background:var(--border-gold);flex-shrink:0"></div>
+      <div id="deployment-opp-handicap-wrap" style="display:flex;flex-direction:column;gap:2px">
+        <span style="font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--text-dim)">Opp. Handicap</span>
+        <input type="number" id="deployment-opp-handicap" placeholder="—" min="0" step="1" oninput="setOppHandicap(this.value)"
+          style="width:80px;font-family:'Share Tech Mono',monospace;font-size:18px;font-weight:700;color:var(--gold);text-align:center;padding:2px 4px">
+      </div>
     </div>
     </div>
   </div>
@@ -5906,6 +5912,9 @@ function completeDeployment() {
   const contractScale = (data.forceData && data.forceData.scale) ? data.forceData.scale : '';
   if (ts) ts.value = contractScale;
   data.deployTrackScale = contractScale;
+  data.forceData.oppHandicap = '';
+  const oh = document.getElementById('deployment-opp-handicap');
+  if (oh) oh.value = '';
 
   localStorage.setItem('btMercContract', JSON.stringify(data));
   renderFormations();
@@ -5914,6 +5923,13 @@ function completeDeployment() {
   renderLedger();
   const pilotMsg = pilotPay > 0 ? ` ${fmt(pilotPay)} SP distributed to ${(deployedIndices||[]).length} pilot${(deployedIndices||[]).length!==1?'s':''}.` : '';
   toast(`Track "${trackName}" completed — ${bonusLabels[bonusKey]} (${netPaid ? fmt(netPaid) + ' SP' : '0 SP'} to ledger).${pilotMsg}`);
+}
+
+function setOppHandicap(val) {
+  if (!data.forceData) data.forceData = {};
+  data.forceData.oppHandicap = val;
+  localStorage.setItem('btMercContract', JSON.stringify(data));
+  renderDeployment();
 }
 
 function clearAllDeploy() {
@@ -5946,6 +5962,11 @@ function renderDeployment() {
     if (trackScaleEl.value !== saved) trackScaleEl.value = saved;
   }
   const trackScale = +(trackScaleEl && trackScaleEl.value) || scale;
+
+  // Restore opponent handicap input
+  const oppHEl = document.getElementById('deployment-opp-handicap');
+  const oppSaved = (data.forceData && data.forceData.oppHandicap != null) ? String(data.forceData.oppHandicap) : '';
+  if (oppHEl && document.activeElement !== oppHEl && oppHEl.value !== oppSaved) oppHEl.value = oppSaved;
 
   // BSP helper — use track scale if set, otherwise contract scale
   const bspEl    = document.getElementById('deployment-bsp');
@@ -6031,9 +6052,13 @@ function renderDeployment() {
         // Alpha Strike — base + bonus from unused PV (1 BSP per 3 PV under scale limit), capped at base
         const unusedPvEmpty = Math.max(0, trackBvAvail - 0);
         const bonusBspEmpty = Math.min(Math.floor(unusedPvEmpty / 3), totalBsp);
+        bspEl.title = [`Base: ${fmt(totalBsp)} BSP`,
+          `Under PV bonus: +${fmt(bonusBspEmpty)} BSP (${fmt(unusedPvEmpty)} PV unused ÷ 3, max ${fmt(totalBsp)})`].join('\n');
         bspEl.textContent = fmt(totalBsp + bonusBspEmpty);
         bspEl.style.color = bonusBspEmpty > 0 ? 'var(--green-bright)' : 'var(--gold)';
       } else {
+        bspEl.title = [`Base: ${fmt(totalBsp)} BSP`,
+          `Under BV bonus: +${fmt(totalBsp)} BSP (no units deployed — maximum bonus)`].join('\n');
         bspEl.textContent = fmt(totalBsp * 2);
         bspEl.style.color = 'var(--green-bright)';
       }
@@ -6063,34 +6088,9 @@ function renderDeployment() {
 
   if (totalEl) totalEl.textContent = fmt(totalBv);
 
-  // Deployable BSP: both modes get bonus from unused BV/PV under scale limit
-  if (bspEl) {
-    if (noBsp) {
-      bspEl.textContent = 'N/A';
-      bspEl.style.color = 'var(--text-dim)';
-    } else if (!totalBsp) {
-      bspEl.textContent = '—';
-      bspEl.style.color = 'var(--text-dim)';
-    } else if (!classic) {
-      // Alpha Strike — base + bonus from unused PV (1 BSP per 3 PV under scale limit), capped at base
-      const unusedPv = Math.max(0, trackBvAvail - totalBv);
-      const bonusBsp = Math.min(Math.floor(unusedPv / 3), totalBsp);
-      const deployableBsp = totalBsp + bonusBsp;
-      bspEl.textContent = fmt(deployableBsp);
-      bspEl.style.color = bonusBsp > 0 ? 'var(--green-bright)' : 'var(--gold)';
-    } else {
-      // Classic — base + bonus from unused BV (1 BSP per 20 unused BV), capped at base
-      const unusedBv = Math.max(0, trackBvAvail - totalBv);
-      const bonusBsp = Math.min(Math.floor(unusedBv / 20), totalBsp);
-      const deployableBsp = totalBsp + bonusBsp;
-      bspEl.textContent = fmt(deployableBsp);
-      bspEl.style.color = bonusBsp > 0 ? 'var(--green-bright)' : 'var(--gold)';
-    }
-  }
-
-  // Average Handicap of deployed pilots
-  const avgHEl = document.getElementById('deployment-avg-handicap');
-  if (avgHEl) {
+  // Average Handicap of deployed pilots (computed first so it can feed Deployable BSP)
+  let myAvgHandicap = null;
+  {
     const roster = data.pilotRoster || [];
     const useHandicapOption = !!data.handicapOption;
     const hValues = deployed.map(d => {
@@ -6106,10 +6106,59 @@ function renderDeployment() {
       }
       return null; // exclude from average
     }).filter(h => h !== null);
+    if (hValues.length) myAvgHandicap = Math.ceil(hValues.reduce((a, b) => a + b, 0) / hValues.length);
+  }
 
-    if (hValues.length) {
-      const avg = hValues.reduce((a, b) => a + b, 0) / hValues.length;
-      avgHEl.textContent = Math.ceil(avg);
+  // Handicap bonus: if our average is lower, gain (opponent avg - our avg) extra BSP this track
+  const oppHandicapRaw = data.forceData ? data.forceData.oppHandicap : '';
+  const oppHandicap = (oppHandicapRaw === '' || oppHandicapRaw == null || isNaN(+oppHandicapRaw)) ? null : +oppHandicapRaw;
+  const handicapBonusBsp = (myAvgHandicap !== null && oppHandicap !== null && myAvgHandicap < oppHandicap)
+    ? (oppHandicap - myAvgHandicap) : 0;
+
+  // Deployable BSP: both modes get bonus from unused BV/PV under scale limit
+  if (bspEl) {
+    bspEl.title = handicapBonusBsp ? `Includes +${handicapBonusBsp} BSP from handicap advantage` : '';
+    const unitLbl = classic ? 'BV' : 'PV';
+    if (noBsp) {
+      // No BSP mode: the only BSP available is the handicap bonus
+      if (handicapBonusBsp > 0) {
+        bspEl.textContent = fmt(handicapBonusBsp);
+        bspEl.style.color = 'var(--green-bright)';
+      } else {
+        bspEl.textContent = 'N/A';
+        bspEl.style.color = 'var(--text-dim)';
+      }
+    } else if (!totalBsp) {
+      bspEl.textContent = '—';
+      bspEl.style.color = 'var(--text-dim)';
+    } else if (!classic) {
+      // Alpha Strike — base + bonus from unused PV (1 BSP per 3 PV under scale limit), capped at base
+      const unusedPv = Math.max(0, trackBvAvail - totalBv);
+      const bonusBsp = Math.min(Math.floor(unusedPv / 3), totalBsp);
+      const deployableBsp = totalBsp + bonusBsp + handicapBonusBsp;
+      bspEl.title = [`Base: ${fmt(totalBsp)} BSP`,
+        `Under ${unitLbl} bonus: +${fmt(bonusBsp)} BSP (${fmt(unusedPv)} ${unitLbl} unused ÷ 3, max ${fmt(totalBsp)})`,
+        `Handicap bonus: +${fmt(handicapBonusBsp)} BSP`].join('\n');
+      bspEl.textContent = fmt(deployableBsp);
+      bspEl.style.color = (bonusBsp + handicapBonusBsp) > 0 ? 'var(--green-bright)' : 'var(--gold)';
+    } else {
+      // Classic — base + bonus from unused BV (1 BSP per 20 unused BV), capped at base
+      const unusedBv = Math.max(0, trackBvAvail - totalBv);
+      const bonusBsp = Math.min(Math.floor(unusedBv / 20), totalBsp);
+      const deployableBsp = totalBsp + bonusBsp + handicapBonusBsp;
+      bspEl.title = [`Base: ${fmt(totalBsp)} BSP`,
+        `Under ${unitLbl} bonus: +${fmt(bonusBsp)} BSP (${fmt(unusedBv)} ${unitLbl} unused ÷ 20, max ${fmt(totalBsp)})`,
+        `Handicap bonus: +${fmt(handicapBonusBsp)} BSP`].join('\n');
+      bspEl.textContent = fmt(deployableBsp);
+      bspEl.style.color = (bonusBsp + handicapBonusBsp) > 0 ? 'var(--green-bright)' : 'var(--gold)';
+    }
+  }
+
+  // Display Average Handicap
+  const avgHEl = document.getElementById('deployment-avg-handicap');
+  if (avgHEl) {
+    if (myAvgHandicap !== null) {
+      avgHEl.textContent = myAvgHandicap;
       avgHEl.style.color = 'var(--gold)';
     } else {
       avgHEl.textContent = '—';
