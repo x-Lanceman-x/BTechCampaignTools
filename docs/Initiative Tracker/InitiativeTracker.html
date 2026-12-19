@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Initiative Tracker</title>
+<meta name="theme-color" content="#c9a227">
+<style>
+  :root{
+    --bg:#12161a;
+    --panel:#1a2027;
+    --panel-2:#20272f;
+    --line:#323d47;
+    --text:#e7e5dd;
+    --dim:#8b96a1;
+    --accent:#c98a3a;
+    --blue:#4a90e2;
+    --red:#e0483f;
+    --yellow:#e8b923;
+    padding-top:env(safe-area-inset-top,0px);
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);}
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,sans-serif;
+    min-height:100%;
+    display:flex;
+    justify-content:center;
+    padding:32px 16px 48px;
+  }
+  .wrap{width:100%;max-width:640px;}
+  header{margin-bottom:24px;}
+  h1{font-size:1.5rem;font-weight:700;letter-spacing:0.03em;margin:0 0 4px;}
+  .sub{color:var(--dim);font-size:0.9rem;}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:20px;
+    margin-bottom:16px;
+  }
+  .controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;}
+  .field label,.field .lbl{display:block;font-size:0.78rem;color:var(--dim);margin-bottom:6px;letter-spacing:0.02em;}
+  .stepper{display:flex;align-items:center;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel-2);}
+  .stepper button{background:none;border:none;color:var(--text);width:36px;height:38px;font-size:1.1rem;cursor:pointer;}
+  .stepper button:hover{background:var(--line);}
+  .stepper input{width:48px;text-align:center;background:none;border:none;color:var(--text);font-size:1rem;font-variant-numeric:tabular-nums;}
+  .stepper input:focus{outline:none;}
+  .stepper:focus-within{outline:1px solid var(--accent);}
+
+  .seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel-2);}
+  .seg button{display:flex;align-items:center;gap:8px;height:38px;padding:0 16px;background:none;border:none;color:var(--text);font-size:0.95rem;cursor:pointer;}
+  .seg button+button{border-left:1px solid var(--line);}
+  .seg button:hover{background:var(--line);}
+  .seg button[aria-pressed="true"]{background:var(--accent);color:#1a1206;font-weight:700;}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:50%;}
+  .sw.blue{background:var(--blue);}
+  .sw.red{background:var(--red);}
+  .sw.yellow{background:var(--yellow);}
+
+  .select{background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:4px;height:40px;padding:0 10px;font-size:0.95rem;}
+  .select:focus{outline:1px solid var(--accent);}
+
+  .go-btn{
+    background:var(--accent);color:#1a1206;border:none;border-radius:4px;
+    padding:10px 22px;font-size:0.95rem;font-weight:700;letter-spacing:0.03em;cursor:pointer;
+    transition:transform 0.08s ease, background 0.15s ease;
+  }
+  .go-btn:hover{background:#dc9a48;}
+  .go-btn:active{transform:scale(0.97);}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+  .empty{color:var(--dim);font-size:0.9rem;padding:8px 0;}
+  .empty.err{color:var(--red);}
+  .summary{margin:0 0 12px;font-size:0.95rem;line-height:1.45;}
+  .legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:0.82rem;color:var(--dim);margin-bottom:16px;}
+  .legend span{display:flex;align-items:center;gap:6px;}
+
+  .rounds{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;}
+  .col{
+    background:var(--panel-2);border:1px solid var(--line);border-radius:5px;
+    padding:6px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:38px;
+  }
+  .col .n{font-size:0.72rem;color:var(--dim);font-variant-numeric:tabular-nums;}
+  .dot{
+    --c:var(--blue);
+    width:26px;height:26px;border-radius:50%;padding:0;cursor:pointer;
+    background:var(--c);border:2px solid var(--c);
+    transition:background 0.15s ease, opacity 0.15s ease;
+  }
+  .dot.red{--c:var(--red);}
+  .dot.yellow{--c:var(--yellow);}
+  .dot[aria-pressed="true"]{background:transparent;opacity:0.4;}
+
+  .check{display:flex;align-items:center;gap:8px;margin-bottom:16px;font-size:0.9rem;cursor:pointer;user-select:none;}
+  .check input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;}
+  [hidden]{display:none!important;}
+
+  footer{color:var(--dim);font-size:0.78rem;text-align:center;margin-top:8px;line-height:1.5;}
+
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){
+      --bg:#f2efe9; --panel:#ffffff; --panel-2:#f5f2eb; --line:#ddd6c7;
+      --text:#2a2620; --dim:#7a7364; --accent:#b8722a;
+      --blue:#1f6fd0; --red:#c9302c; --yellow:#c99700;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Initiative Tracker</h1>
+    <div class="sub">Enter unit counts and the initiative winner to see the activation order.</div>
+  </header>
+
+  <div class="panel">
+    <label class="check"><input type="checkbox" id="threeWay"> Three-way initiative</label>
+    <div class="controls">
+      <div class="field">
+        <label for="nBlue">Blue units</label>
+        <div class="stepper">
+          <button type="button" data-d="-" aria-label="Decrease blue units">–</button>
+          <input type="text" id="nBlue" value="8" inputmode="numeric">
+          <button type="button" data-d="+" aria-label="Increase blue units">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="nRed">Red units</label>
+        <div class="stepper">
+          <button type="button" data-d="-" aria-label="Decrease red units">–</button>
+          <input type="text" id="nRed" value="8" inputmode="numeric">
+          <button type="button" data-d="+" aria-label="Increase red units">+</button>
+        </div>
+      </div>
+      <div class="field" id="yellowField" hidden>
+        <label for="nYellow">Yellow units</label>
+        <div class="stepper">
+          <button type="button" data-d="-" aria-label="Decrease yellow units">–</button>
+          <input type="text" id="nYellow" value="8" inputmode="numeric">
+          <button type="button" data-d="+" aria-label="Increase yellow units">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lbl" id="winLbl">Initiative won by</span>
+        <div class="seg" role="group" aria-labelledby="winLbl" id="winner">
+          <button type="button" data-side="blue" aria-pressed="false"><i class="sw blue"></i>Blue</button>
+          <button type="button" data-side="red" aria-pressed="false"><i class="sw red"></i>Red</button>
+          <button type="button" data-side="yellow" aria-pressed="false" hidden><i class="sw yellow"></i>Yellow</button>
+        </div>
+      </div>
+      <div class="field" id="secondField" hidden>
+        <span class="lbl" id="secLbl">Second place</span>
+        <div class="seg" role="group" aria-labelledby="secLbl" id="second"></div>
+      </div>
+      <div class="field">
+        <label for="firstActs">Acts first</label>
+        <select id="firstActs" class="select">
+          <option value="loser">Initiative loser</option>
+          <option value="winner">Initiative winner</option>
+        </select>
+      </div>
+      <button class="go-btn" id="goBtn" type="button">Show Order</button>
+    </div>
+  </div>
+
+  <div class="panel" id="results" aria-live="polite">
+    <div class="empty">Set unit counts and pick the initiative winner, then show the order.</div>
+  </div>
+
+  <footer>Count only units that can still act: shut down units and units with unconscious MechWarriors are excluded, and so are immobile units in the Movement Phase. In BattleTech the initiative loser acts first; with three sides, the lowest roll acts first and the highest acts last.</footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const SIDES = ['blue', 'red', 'yellow'];
+let winner = null, second = null;
+
+const three = () => $('threeWay').checked;
+const activeSides = () => three() ? SIDES : SIDES.slice(0, 2);
+
+function readCount(side){
+  const n = parseInt($('n' + cap(side)).value, 10);
+  return Number.isFinite(n) && n >= 1 && n <= 99 ? n : null;
+}
+
+// Unequal Numbers: the smallest force sets the number of rounds (one unit each);
+// larger forces spread their units across those rounds, extras going to the earliest rounds.
+function buildRounds(order, counts){
+  const n = Math.min(...order.map(s => counts[s]));
+  return Array.from({length: n}, (_, i) =>
+    order.map(s => [s, Math.floor(counts[s] / n) + (i < counts[s] % n ? 1 : 0)]));
+}
+
+function syncPickers(){
+  const t = three();
+  $('yellowField').hidden = !t;
+  $('winner').querySelector('[data-side="yellow"]').hidden = !t;
+  if (!t && winner === 'yellow') winner = null;
+  if (!t || second === winner) second = null;
+  $('winner').querySelectorAll('button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.side === winner)));
+  $('secondField').hidden = !(t && winner);
+  $('second').innerHTML = SIDES.filter(s => s !== winner).map(s =>
+    `<button type="button" data-side="${s}" aria-pressed="${s === second}"><i class="sw ${s}"></i>${cap(s)}</button>`
+  ).join('');
+}
+
+function showError(msg){
+  $('results').innerHTML = `<div class="empty err">${msg}</div>`;
+}
+
+function render(){
+  const sides = activeSides(), counts = {};
+  sides.forEach(s => counts[s] = readCount(s));
+  if (sides.some(s => counts[s] === null)) return showError('Enter a number from 1 to 99 for each side.');
+  if (!winner) return showError('Choose which side won initiative.');
+  if (three() && !second) return showError('Choose which side came second in initiative.');
+
+  // rank runs highest roll to lowest; by default the lowest roll acts first
+  const rank = three()
+    ? [winner, second, sides.find(s => s !== winner && s !== second)]
+    : [winner, sides.find(s => s !== winner)];
+  const order = $('firstActs').value === 'winner' ? rank : rank.slice().reverse();
+  const rounds = buildRounds(order, counts);
+  const peak = Math.max(...rounds.flat().map(x => x[1]));
+  const nums = sides.map(s => counts[s]);
+
+  let msg = `${cap(winner)} won initiative${three() ? `, ${cap(second)} came second` : ''}. Each round the sides act in this order: ${order.map(cap).join(', then ')}. `;
+  msg += nums.every(n => n === nums[0])
+    ? `Equal numbers, so each side activates 1 unit per round for ${rounds.length} rounds.`
+    : `The smallest force has ${rounds.length} units, so there are ${rounds.length} rounds; larger forces spread their units across them, up to ${peak} per round.`;
+
+  const cols = rounds.map((r, i) => {
+    const dots = r.map(([side, n]) =>
+      Array.from({length: n}, () =>
+        `<button type="button" class="dot ${side}" aria-pressed="false" aria-label="${cap(side)} unit, round ${i + 1}"></button>`
+      ).join('')
+    ).join('');
+    return `<div class="col"><span class="n">${i + 1}</span>${dots}</div>`;
+  }).join('');
+
+  $('results').innerHTML =
+    `<p class="summary">${msg}</p>
+     <div class="legend">
+       ${sides.map(s => `<span><i class="sw ${s}"></i>${cap(s)}</span>`).join('')}
+       <span>Read each column top to bottom, columns left to right. Tap a dot once that unit has acted.</span>
+     </div>
+     <div class="rounds">${cols}</div>`;
+}
+
+document.querySelectorAll('.stepper').forEach(st => {
+  const inp = st.querySelector('input');
+  st.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const v = (parseInt(inp.value, 10) || 0) + (b.dataset.d === '+' ? 1 : -1);
+    inp.value = Math.min(99, Math.max(1, v));
+  });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') render(); });
+});
+
+$('threeWay').addEventListener('change', syncPickers);
+$('winner').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  winner = b.dataset.side;
+  syncPickers();
+});
+$('second').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  second = b.dataset.side;
+  syncPickers();
+});
+
+$('goBtn').addEventListener('click', render);
+
+$('results').addEventListener('click', e => {
+  const d = e.target.closest('.dot');
+  if (d) d.setAttribute('aria-pressed', String(d.getAttribute('aria-pressed') !== 'true'));
+});
+
+syncPickers();
+</script>
+</body>
+</html>
