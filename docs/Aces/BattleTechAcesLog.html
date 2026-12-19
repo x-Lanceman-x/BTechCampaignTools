@@ -947,6 +947,10 @@
 ══════════════════════════════════════════════ -->
 <div id="page-pilots" class="page">
   <div class="section-title">Pilot Cards</div>
+  <div id="pilotSPTotalLine" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 14px;border:1px solid var(--border-gold);background:rgba(201,162,39,.06)">
+    <span style="font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim)">Total SP Earned · Active Named Pilots <span id="pilotSPTotalCount" style="letter-spacing:1px"></span></span>
+    <span id="pilotSPTotalValue" style="font-family:'Share Tech Mono',monospace;font-size:20px;font-weight:700;color:var(--gold)">0</span>
+  </div>
   <div class="btn-row" style="margin-bottom:16px">
     <button class="btn" onclick="addPilotCard()">+ Add Pilot Card</button>
   </div>
@@ -2187,7 +2191,18 @@ function updatePCAbility(i,ai,val) { data.pilotCards[i].abilities[ai]=val; saveD
 function addPCAbilitySlot(i) { data.pilotCards[i].abilities.push(''); renderPilotCards(); saveData(); }
 function removePCAbilitySlot(i,ai) { data.pilotCards[i].abilities.splice(ai,1); renderPilotCards(); saveData(); }
 
+function updatePilotSPTotal() {
+  // Active named pilots = pilot cards with a callsign (KIA pilots are removed from the cards)
+  const named = (data.pilotCards || []).filter(p => (p.callsign || '').trim());
+  const total = named.reduce((sum, p) => sum + (+p.totalSP || 0), 0);
+  const valEl = document.getElementById('pilotSPTotalValue');
+  const cntEl = document.getElementById('pilotSPTotalCount');
+  if (valEl) valEl.textContent = total.toLocaleString();
+  if (cntEl) cntEl.textContent = '(' + named.length + ' pilot' + (named.length === 1 ? '' : 's') + ')';
+}
+
 function renderPilotCards() {
+  updatePilotSPTotal();
   const c = document.getElementById('pilotCardsContainer');
   if (!data.pilotCards.length) {
     c.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--text-dim);padding:32px">No pilot cards yet. Click "+ Add Pilot Card" to create one.</div>`;
