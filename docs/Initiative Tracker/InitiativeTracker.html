@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Initiative Tracker</title>
 <meta name="theme-color" content="#c9a227">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="16x16" href="Init16.png">
+<link rel="apple-touch-icon" href="Init192.png">
 <style>
   :root{
     --bg:#12161a;
@@ -156,10 +159,10 @@
         <div class="seg" role="group" aria-labelledby="secLbl" id="second"></div>
       </div>
       <div class="field">
-        <label for="firstActs">Acts first</label>
-        <select id="firstActs" class="select">
-          <option value="loser">Initiative loser</option>
-          <option value="winner">Initiative winner</option>
+        <label for="loading">Initiative style</label>
+        <select id="loading" class="select">
+          <option value="front">Front Loaded</option>
+          <option value="back">Back Loaded</option>
         </select>
       </div>
       <button class="go-btn" id="goBtn" type="button">Show Order</button>
@@ -170,7 +173,7 @@
     <div class="empty">Set unit counts and pick the initiative winner, then show the order.</div>
   </div>
 
-  <footer>Count only units that can still act: shut down units and units with unconscious MechWarriors are excluded, and so are immobile units in the Movement Phase. In BattleTech the initiative loser acts first; with three sides, the lowest roll acts first and the highest acts last.</footer>
+  <footer>Count only units that can still act: shut down units and units with unconscious MechWarriors are excluded, and so are immobile units in the Movement Phase. In BattleTech the initiative loser acts first; with three sides, the lowest roll acts first and the highest acts last. Front Loaded puts the extra activations at the start of the sequence (current rules); Back Loaded puts them at the end (earlier rules).</footer>
 </div>
 
 <script>
@@ -188,11 +191,16 @@ function readCount(side){
 }
 
 // Unequal Numbers: the smallest force sets the number of rounds (one unit each);
-// larger forces spread their units across those rounds, extras going to the earliest rounds.
-function buildRounds(order, counts){
+// larger forces spread their units across those rounds. Front Loaded puts the extra
+// activations in the earliest rounds; Back Loaded puts them in the latest rounds.
+function buildRounds(order, counts, back){
   const n = Math.min(...order.map(s => counts[s]));
   return Array.from({length: n}, (_, i) =>
-    order.map(s => [s, Math.floor(counts[s] / n) + (i < counts[s] % n ? 1 : 0)]));
+    order.map(s => {
+      const extra = counts[s] % n;
+      const gets = back ? i >= n - extra : i < extra;
+      return [s, Math.floor(counts[s] / n) + (gets ? 1 : 0)];
+    }));
 }
 
 function syncPickers(){
@@ -220,19 +228,22 @@ function render(){
   if (!winner) return showError('Choose which side won initiative.');
   if (three() && !second) return showError('Choose which side came second in initiative.');
 
-  // rank runs highest roll to lowest; by default the lowest roll acts first
+  // rank runs highest roll to lowest; the lowest roll always acts first
   const rank = three()
     ? [winner, second, sides.find(s => s !== winner && s !== second)]
     : [winner, sides.find(s => s !== winner)];
-  const order = $('firstActs').value === 'winner' ? rank : rank.slice().reverse();
-  const rounds = buildRounds(order, counts);
+  const order = rank.slice().reverse();
+  const back = $('loading').value === 'back';
+  const rounds = buildRounds(order, counts, back);
   const peak = Math.max(...rounds.flat().map(x => x[1]));
   const nums = sides.map(s => counts[s]);
+  const even = nums.every(n => n % rounds.length === 0);
 
   let msg = `${cap(winner)} won initiative${three() ? `, ${cap(second)} came second` : ''}. Each round the sides act in this order: ${order.map(cap).join(', then ')}. `;
   msg += nums.every(n => n === nums[0])
     ? `Equal numbers, so each side activates 1 unit per round for ${rounds.length} rounds.`
-    : `The smallest force has ${rounds.length} units, so there are ${rounds.length} rounds; larger forces spread their units across them, up to ${peak} per round.`;
+    : `The smallest force has ${rounds.length} units, so there are ${rounds.length} rounds; larger forces spread their units across them, up to ${peak} per round${even ? '' : `, with the extra activations at the ${back ? 'end' : 'start'} (${back ? 'Back' : 'Front'} Loaded)`}.`;
+  if (even) msg += ' Front and Back Loaded give the same order here, since there are no extra activations to place.';
 
   const cols = rounds.map((r, i) => {
     const dots = r.map(([side, n]) =>
@@ -285,6 +296,12 @@ $('results').addEventListener('click', e => {
 });
 
 syncPickers();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+  });
+}
 </script>
 </body>
 </html>
