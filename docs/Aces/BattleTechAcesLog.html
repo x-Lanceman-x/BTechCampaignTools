@@ -648,7 +648,7 @@
     <div class="grid-3">
       <div class="field"><label>Total PV</label><input type="number" id="totalPV" placeholder="0" readonly style="color:var(--gold);cursor:default;opacity:0.9"></div>
       <div class="field"><label>Player Force PV %</label><input type="number" id="pvPercent" placeholder="100" oninput="saveData();renderDeployment()"></div>
-      <div class="field"><label>SP Earned %</label><input type="number" id="spPercent" placeholder="100" oninput="saveData()"></div>
+      <div class="field"><label>SP Earned %</label><input type="number" id="spPercent" placeholder="100" oninput="saveData()" onchange="syncSortieDiffMods()"></div>
     </div>
   </div>
 
@@ -1174,6 +1174,15 @@ function onCampaignLevelChange() {
     updateCampaignTotals();
   }
   saveData();
+  renderDeployment();
+}
+
+// Keep every sortie's read-only Difficulty Modifier in step with a typed SP Earned %
+function syncSortieDiffMods() {
+  saveData();
+  (data.sortieLogs||[]).forEach(s => { s.diffMod = data.spPercent; });
+  renderSortieLogs();
+  updateCampaignTotals();
 }
 
 // ─────────────────────────────────────────
@@ -1194,6 +1203,21 @@ function loadData() {
   renderAll();
 }
 
+// Save to browser storage; if that fails (usually because storage is full), say so once rather than losing work silently
+let _storageWarned = false;
+function storeItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    _storageWarned = false;
+  } catch (err) {
+    console.error('Save failed:', err);
+    if (!_storageWarned) {
+      _storageWarned = true;
+      alert('Your latest changes could not be saved - this browser\'s storage is full or blocked.\n\nExport your data from the Settings tab now, then delete old profiles or portraits to free up space.');
+    }
+  }
+}
+
 function saveData() {
   // collect form values
   data.forceName = v('forceName');
@@ -1208,7 +1232,7 @@ function saveData() {
   data.maxDeployPV = +v('maxDeployPV')||0;
   const sortieCamp = document.getElementById('sortie_campaign');
   if (sortieCamp) sortieCamp.textContent = data.campaignName || '—';
-  localStorage.setItem('btAcesData', JSON.stringify(data));
+  storeItem('btAcesData', JSON.stringify(data));
 }
 
 function saveAll() {
@@ -1233,6 +1257,11 @@ function importData(input) {
   reader.onload = e => {
     try {
       const imported = JSON.parse(e.target.result);
+      const core = (imported && imported.activeData) || imported;
+      if (!core || typeof core !== 'object' || Array.isArray(core) || core.forceData || core.activeContract) {
+        toast('Import failed — that file is not from the Aces companion.');
+        return;
+      }
       // Handle both new format (activeData/savedForces) and legacy (bare object)
       if (imported.activeData && imported.savedForces !== undefined) {
         data = { ...data, ...imported.activeData };
@@ -1241,7 +1270,7 @@ function importData(input) {
       } else {
         data = { ...data, ...imported };
       }
-      localStorage.setItem('btAcesData', JSON.stringify(data));
+      storeItem('btAcesData', JSON.stringify(data));
       renderAll();
       renderForcesPage();
       toast('Data imported successfully!');
@@ -1273,6 +1302,7 @@ function v(id) { const el = document.getElementById(id); return el ? el.value : 
 function sv(id, val) { const el = document.getElementById(id); if(el) el.value = val||''; }
 
 function renderAll() {
+  cleanPilotAssignments();
   sv('forceName', data.forceName); sv('forceCO', data.forceCO);
   sv('forceLevel', data.forceLevel); sv('totalPV', data.totalPV);
   sv('pvPercent', data.pvPercent||100); sv('spPercent', data.spPercent||100);
@@ -1308,7 +1338,7 @@ function showPageById(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
   document.getElementById('page-'+id).classList.add('active');
-  document.querySelectorAll('.nav-tab').forEach(t => { if(t.textContent.toLowerCase().includes(id)) t.classList.add('active'); });
+  document.querySelectorAll('.nav-tab').forEach(t => { if ((t.getAttribute('onclick')||'').includes(`'${id}'`)) t.classList.add('active'); });
 }
 
 // ─────────────────────────────────────────
@@ -1318,7 +1348,7 @@ function addUnit() {
   data.units.push({unit:'', type:'BattleMech', sz:'', omni:false, pv:'', callsign:'', sp:'', deploy:false});
   renderUnits(); saveData();
 }
-function removeUnit(i) { data.units.splice(i,1); renderUnits(); saveData(); }
+function removeUnit(i) { data.units.splice(i,1); renderUnits(); updateRosterStats(); }
 
 function destroyUnit(i) {
   const u = data.units[i];
@@ -1330,7 +1360,7 @@ function destroyUnit(i) {
   sv('memorial', data.memorial);
   data.units.splice(i, 1);
   renderUnits();
-  saveData();
+  updateRosterStats();
   toast(`${name} recorded as destroyed in the Memorial.`);
 }
 function updateUnit(i, field, val) {
@@ -1339,6 +1369,8 @@ function updateUnit(i, field, val) {
     (data.units||[]).forEach((u, idx) => { if (idx !== i) u.forceCommander = false; });
   }
   data.units[i][field] = val;
+  // A unit that is no longer deployed gives up its pilot
+  if (field === 'deploy' && !val) { data.units[i].assignedPilot = ''; data.units[i].forceCommander = false; }
   updateRosterStats();
   saveData();
 }
@@ -1424,13 +1456,23 @@ function renderNamedPilots() {
 // ROSTER STATS
 // ─────────────────────────────────────────
 function updateRosterStats() {
-  saveData();
   const totalPV = data.units.reduce((s,u)=>s+(+u.pv||0),0);
   const pvInput = document.getElementById('totalPV');
   if (pvInput) pvInput.value = totalPV || '';
-  data.totalPV = totalPV;
+  saveData();
   renderDeployment();
   renderOmniCalc();
+}
+
+// Drop pilot assignments that no longer apply: units not deployed, or pilots whose card is gone
+function cleanPilotAssignments() {
+  const known = new Set((data.pilotCards||[]).map(p => p.callsign).filter(Boolean));
+  (data.units||[]).forEach(u => {
+    if (u.assignedPilot && (!u.deploy || !known.has(u.assignedPilot))) { u.assignedPilot = ''; u.forceCommander = false; }
+  });
+  (data.barracksRows||[]).forEach(r => {
+    if (r.assignedPilot && (!(+r.deployCount) || !known.has(r.assignedPilot))) r.assignedPilot = '';
+  });
 }
 
 function updateUnitPilot(unitIndex, pilotCallsign) {
@@ -1512,8 +1554,8 @@ function spendOmniSP() {
   if (newConfigEl) newConfigEl.value = '';
   if (newPVEl)     newPVEl.value = '';
 
-  saveData();
   renderUnits();
+  updateRosterStats();
   updateCampaignTotals();
   toast(`${unitName} reconfigured${newConfig ? ' to ' + newConfig : ''}. ${cost} SP spent.`);
 }
@@ -1570,6 +1612,7 @@ function renderMiscSpendLog() {
 function renderDeployment() {
   const tbody = document.getElementById('deployRows');
   if (!tbody) return;
+  updatePilotPayCalc(); // pay depends on who is assigned
 
   const deployedUnits = (data.units||[]).filter(u => u.deploy);
   const unitsPV = deployedUnits.reduce((s,u) => s + (+u.pv||0), 0);
@@ -1627,13 +1670,13 @@ function renderDeployment() {
     // All assigned callsigns except this unit's own
     const assignedElsewhere = new Set([...globalAssigned].filter(c => c !== u.assignedPilot));
     const availableForUnit = (data.pilotCards||[]).filter(p =>
+      p.callsign && (p.callsign === u.assignedPilot || (
       !p.wounded &&
-      p.callsign &&
       p.type === requiredType &&
-      !assignedElsewhere.has(p.callsign)
+      !assignedElsewhere.has(p.callsign)))
     );
     const pilotOptions = availableForUnit.map(p =>
-      `<option value="${esc(p.callsign)}" ${u.assignedPilot === p.callsign ? 'selected' : ''}>${esc(p.callsign)}</option>`
+      `<option value="${esc(p.callsign)}" ${u.assignedPilot === p.callsign ? 'selected' : ''}>${esc(p.callsign)}${p.wounded ? ' (wounded)' : ''}</option>`
     ).join('');
     const hasPilot = !!u.assignedPilot;
     return `<tr>
@@ -1680,13 +1723,13 @@ function renderDeployment() {
     const BARRACKS_TYPES = ['Battle Armor', 'Infantry'];
     const assignedElsewhereB = new Set([...globalAssigned].filter(c => c !== r.assignedPilot));
     const eligiblePilots = (data.pilotCards||[]).filter(p =>
+      p.callsign && (p.callsign === r.assignedPilot || (
       !p.wounded &&
-      p.callsign &&
       BARRACKS_TYPES.includes(p.type) &&
-      !assignedElsewhereB.has(p.callsign)
+      !assignedElsewhereB.has(p.callsign)))
     );
     const pilotOptions = eligiblePilots.map(p =>
-      `<option value="${esc(p.callsign)}" ${r.assignedPilot === p.callsign ? 'selected' : ''}>[${esc(p.type === 'Battle Armor' ? 'BA' : 'CI')}] ${esc(p.callsign)}</option>`
+      `<option value="${esc(p.callsign)}" ${r.assignedPilot === p.callsign ? 'selected' : ''}>[${esc(p.type === 'Battle Armor' ? 'BA' : 'CI')}] ${esc(p.callsign)}${p.wounded ? ' (wounded)' : ''}</option>`
     ).join('');
 
     return `<tr style="background:rgba(201,162,39,.03)">
@@ -1749,6 +1792,26 @@ function getCampaignMeta(num) {
   if (!data.campaignMeta[num]) data.campaignMeta[num] = {win:false, pilots:0, purchases:'', keywords:''};
   return data.campaignMeta[num];
 }
+// Is this sortie number used by any log other than index `except`?
+function sortieNumInUse(num, except) {
+  return (data.sortieLogs||[]).some((s, idx) => idx !== except && String(s.num) === String(num));
+}
+// Carry a sortie's win / pay / purchases / keywords along when its number changes
+function moveCampaignMeta(i, newNum) {
+  if (!data.campaignMeta) data.campaignMeta = {};
+  const s = data.sortieLogs[i], oldNum = s.num;
+  if (String(oldNum) === String(newNum)) return;
+  let meta = s.heldMeta;
+  delete s.heldMeta;
+  if (oldNum && data.campaignMeta[oldNum]) {
+    meta = {...data.campaignMeta[oldNum]};
+    if (!sortieNumInUse(oldNum, i)) delete data.campaignMeta[oldNum];
+  }
+  if (!newNum) { if (meta) s.heldMeta = meta; return; } // number cleared: hold until a new one is typed
+  if (sortieNumInUse(newNum, i)) return;
+  if (meta) data.campaignMeta[newNum] = meta;
+  else delete data.campaignMeta[newNum]; // left over from a deleted sortie
+}
 function updateCM(num, field, val) {
   if (!data.campaignMeta) data.campaignMeta = {};
   if (!data.campaignMeta[num]) data.campaignMeta[num] = {win:false, pilots:0, purchases:'', keywords:''};
@@ -1774,12 +1837,12 @@ function renderCampaignRows() {
       <td style="font-family:'Share Tech Mono',monospace;font-size:13px;padding:6px 8px">${esc(s.datePlayed)||'—'}</td>
       <td style="font-family:'Share Tech Mono',monospace;font-size:13px;padding:6px 8px;color:${calc.earnings>=0?'var(--gold)':'var(--red)'};text-align:right">${calc.earnings}</td>
       <td style="text-align:center"><label class="check-label" style="justify-content:center">
-        <input type="checkbox" ${meta.win?'checked':''} onchange="updateCM('${s.num}','win',this.checked)">
+        <input type="checkbox" ${meta.win?'checked':''} onchange="updateCM('${escJs(s.num)}','win',this.checked)">
         <span class="checkmark"></span></label></td>
-      <td><input type="number" value="${meta.pilots||''}" onchange="updateCM('${s.num}','pilots',this.value)" placeholder="0" style="background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);width:80px"></td>
-      <td><input type="number" value="${meta.purchases||''}" onchange="updateCM('${s.num}','purchases',this.value)" placeholder="0" style="background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);width:80px"></td>
+      <td><input type="number" value="${meta.pilots||''}" onchange="updateCM('${escJs(s.num)}','pilots',this.value)" placeholder="0" style="background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);width:80px"></td>
+      <td><input type="number" value="${meta.purchases||''}" onchange="updateCM('${escJs(s.num)}','purchases',this.value)" placeholder="0" style="background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);width:80px"></td>
       <td style="font-family:'Share Tech Mono',monospace;color:${running>=0?'var(--gold)':'var(--red)'};text-align:right;padding:4px 8px">${running}</td>
-      <td><input type="text" value="${esc(meta.keywords)}" onchange="updateCM('${s.num}','keywords',this.value)" placeholder="—" style="background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);width:100%;text-transform:uppercase;font-weight:700"></td>
+      <td><input type="text" value="${esc(meta.keywords)}" onchange="updateCM('${escJs(s.num)}','keywords',this.value)" placeholder="—" style="background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);width:100%;text-transform:uppercase;font-weight:700"></td>
     </tr>`;
   }).join('');
 }
@@ -1844,6 +1907,7 @@ function startNewCampaign() {
     const meta = getCampaignMeta(s.num);
     finalBalance += meta.win ? (calc.earnings - (+meta.pilots||0) - (+meta.purchases||0)) : 0;
   });
+  finalBalance -= (data.miscSpend||0); // Omni reconfigurations and manual SP adjustments
 
   if (!confirm(`Archive "${data.campaignName||'Current Campaign'}" and start a new campaign?\n\nFinal balance: ${finalBalance} SP → New starting balance: ${Math.max(finalBalance, 400)} SP`)) return;
 
@@ -1853,6 +1917,8 @@ function startNewCampaign() {
     name: data.campaignName || 'Unnamed Campaign',
     startWarchest: data.startWarchest,
     finalBalance: finalBalance,
+    miscSpend: data.miscSpend || 0,
+    miscSpendLog: JSON.parse(JSON.stringify(data.miscSpendLog||[])),
     sortieLogs: JSON.parse(JSON.stringify(data.sortieLogs)),
     campaignMeta: JSON.parse(JSON.stringify(data.campaignMeta||{})),
     archivedAt: new Date().toLocaleDateString()
@@ -1938,10 +2004,19 @@ function addSortieLog() {
 }
 
 function removeSortieLog(i) {
-  data.sortieLogs.splice(i,1); renderSortieLogs(); saveData();
+  const num = data.sortieLogs[i].num;
+  data.sortieLogs.splice(i,1);
+  if (num && data.campaignMeta && !sortieNumInUse(num, -1)) delete data.campaignMeta[num];
+  renderSortieLogs(); updateCampaignTotals(); saveData();
 }
 
 function updateSL(i,field,val) {
+  if (field === 'num') {
+    val = val.trim();
+    moveCampaignMeta(i, val);
+    const numEl = document.getElementById(`sl_${i}_num`);
+    if (numEl) numEl.textContent = val ? '#'+val : '';
+  }
   data.sortieLogs[i][field]=val;
   renderSortieCalc(i);
   syncSortieEarningsToCampaign(i);
@@ -2035,7 +2110,7 @@ function renderSortieLogs() {
     return `
     <div class="sortie-card">
       <div class="sortie-card-header" onclick="toggleSortie(${i})">
-        <div class="sortie-num">${s.num ? '#'+s.num : ''}</div>
+        <div class="sortie-num" id="sl_${i}_num">${s.num ? '#'+esc(s.num) : ''}</div>
         <input type="text" value="${esc(s.name)}" onclick="event.stopPropagation()" onchange="updateSL(${i},'name',this.value)" placeholder="Sortie Name..." style="flex:1;background:transparent;border:none;border-bottom:1px solid rgba(201,162,39,0.3);color:var(--text);font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:600;padding:2px 6px;outline:none;" onfocus="this.style.borderBottomColor='var(--gold)'" onblur="this.style.borderBottomColor='rgba(201,162,39,0.3)'">
         <div class="sortie-earning" id="sl_${i}_headEarning" style="color:${calc.earnings>=0?'var(--gold)':'var(--red)'}">${(calc.earnings>=0?'+':'')+calc.earnings} SP</div>
         <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();removeSortieLog(${i})" style="margin-left:8px">✕</button>
@@ -2134,7 +2209,7 @@ function addPilotCard() {
   renderPilotCards(); saveData();
 }
 
-function removePilotCard(i) { data.pilotCards.splice(i,1); renderPilotCards(); saveData(); }
+function removePilotCard(i) { data.pilotCards.splice(i,1); cleanPilotAssignments(); renderPilotCards(); renderDeployment(); saveData(); }
 
 function killPilotCard(i) {
   const p = data.pilotCards[i];
@@ -2151,7 +2226,9 @@ function killPilotCard(i) {
   data.memorial = data.memorial ? data.memorial + '\n' + entry : entry;
   sv('memorial', data.memorial);
   data.pilotCards.splice(i, 1);
+  cleanPilotAssignments();
   renderPilotCards();
+  renderDeployment();
   saveData();
   toast(`${name} recorded as KIA in the Memorial.`);
 }
@@ -2182,14 +2259,22 @@ function uploadPortrait(i, input) {
   };
   reader.readAsDataURL(file);
 }
-function updatePC(i,field,val) { data.pilotCards[i][field]=val; saveData(); renderPilotCards(); renderDeployment(); }
+function updatePC(i,field,val) {
+  const old = data.pilotCards[i][field];
+  data.pilotCards[i][field] = val;
+  // A renamed pilot keeps their unit
+  if (field === 'callsign' && old && !data.pilotCards.some(p => p.callsign === old)) {
+    [...(data.units||[]), ...(data.barracksRows||[])].forEach(r => { if (r.assignedPilot === old) r.assignedPilot = val; });
+  }
+  saveData(); renderPilotCards(); renderDeployment();
+}
 function updatePCSP(i,field,val) {
   data.pilotCards[i][field] = +val||'';
   saveData(); renderPilotCards();
 }
-function updatePCAbility(i,ai,val) { data.pilotCards[i].abilities[ai]=val; saveData(); }
-function addPCAbilitySlot(i) { data.pilotCards[i].abilities.push(''); renderPilotCards(); saveData(); }
-function removePCAbilitySlot(i,ai) { data.pilotCards[i].abilities.splice(ai,1); renderPilotCards(); saveData(); }
+function updatePCAbility(i,ai,val) { (data.pilotCards[i].abilities ||= ['','','','',''])[ai]=val; saveData(); renderNamedPilots(); }
+function addPCAbilitySlot(i) { (data.pilotCards[i].abilities ||= ['','','','','']).push(''); renderPilotCards(); saveData(); }
+function removePCAbilitySlot(i,ai) { (data.pilotCards[i].abilities ||= ['','','','','']).splice(ai,1); renderPilotCards(); saveData(); }
 
 function updatePilotSPTotal() {
   // Active named pilots = pilot cards with a callsign (KIA pilots are removed from the cards)
@@ -2542,7 +2627,7 @@ function importCsvRoster(input) {
         resultEl.innerHTML =
           `✓ ${imported.length} unit${imported.length===1?'':'s'} imported` +
           (_csvMode === 'replace' ? ' (roster replaced)' : ' (appended to roster)') +
-          (skipped.length ? `<br><span style="color:var(--text-dim);font-size:11px">Skipped ${skipped.length} row${skipped.length===1?'':'s'}: ${skipped.join('; ')}</span>` : '');
+          (skipped.length ? `<br><span style="color:var(--text-dim);font-size:11px">Skipped ${skipped.length} row${skipped.length===1?'':'s'}: ${esc(skipped.join('; '))}</span>` : '');
         setTimeout(() => { if (resultEl) resultEl.style.display = 'none'; }, 6000);
       }
       toast(`${imported.length} units imported from CSV!`);
@@ -2564,7 +2649,7 @@ const ACTIVE_FORCE_KEY = 'btAcesActiveForce';
 function loadForces() {
   try { return JSON.parse(localStorage.getItem(FORCES_KEY)) || []; } catch(e) { return []; }
 }
-function saveForces(forces) { localStorage.setItem(FORCES_KEY, JSON.stringify(forces)); }
+function saveForces(forces) { storeItem(FORCES_KEY, JSON.stringify(forces)); }
 function getActiveForceId() { return localStorage.getItem(ACTIVE_FORCE_KEY) || null; }
 function setActiveForceId(id) { if (id) localStorage.setItem(ACTIVE_FORCE_KEY, id); else localStorage.removeItem(ACTIVE_FORCE_KEY); }
 
@@ -2729,7 +2814,7 @@ function loadForceProfile(id) {
   }
   const blank = {forceName:'',forceCO:'',forceLevel:'',totalPV:0,pvPercent:100,spPercent:100,campaignName:'',startWarchest:0,memorial:'',maxDeployPV:0,miscSpend:0,miscSpendLog:[],units:[],namedPilots:[],campaignRows:[],sortieLogs:[],pilotCards:[],archivedCampaigns:[],campaignMeta:{},pilotPayMax:0,journalEntries:[]};
   data = {...blank, ...JSON.parse(JSON.stringify(target.data))};
-  localStorage.setItem('btAcesData', JSON.stringify(data));
+  storeItem('btAcesData', JSON.stringify(data));
   setActiveForceId(id);
   renderAll();
   renderForcesPage();
@@ -2751,7 +2836,7 @@ function createNewForce() {
   }
   const blank = {forceName:'',forceCO:'',forceLevel:'',totalPV:0,pvPercent:100,spPercent:100,campaignName:'',startWarchest:0,memorial:'',maxDeployPV:0,miscSpend:0,miscSpendLog:[],units:[],namedPilots:[],campaignRows:[],sortieLogs:[],pilotCards:[],archivedCampaigns:[],campaignMeta:{},pilotPayMax:0,journalEntries:[]};
   data = {...blank};
-  localStorage.setItem('btAcesData', JSON.stringify(data));
+  storeItem('btAcesData', JSON.stringify(data));
   setActiveForceId(null);
   renderAll();
   renderForcesPage();
@@ -2823,6 +2908,15 @@ function esc(str) {
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+// For text placed inside a quoted argument of an inline handler
+function escJs(str) { return esc(String(str ?? '').replace(/\\/g,'\\\\').replace(/'/g,"\\'")); }
+
+// Today's date in the user's own time zone (toISOString would give the UTC date)
+function localDateStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
 function toast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
@@ -2837,6 +2931,11 @@ const GIST_TOKEN_KEY = 'btAcesGistToken';
 const GIST_ID_KEY    = 'btAcesGistId';
 const GIST_FILENAME  = 'battletech-aces-data.json';
 
+// Accept either a bare Gist ID or a pasted Gist URL
+function cleanGistId(raw) {
+  return String(raw || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+}
+
 function gistLoadCredentials() {
   const token = localStorage.getItem(GIST_TOKEN_KEY) || '';
   const id    = localStorage.getItem(GIST_ID_KEY)    || '';
@@ -2849,7 +2948,7 @@ function gistLoadCredentials() {
 
 function gistSaveCredentials() {
   const token = document.getElementById('gistToken')?.value?.trim() || '';
-  const id    = document.getElementById('gistId')?.value?.trim()    || '';
+  const id    = cleanGistId(document.getElementById('gistId')?.value);
   if (token) localStorage.setItem(GIST_TOKEN_KEY, token); else localStorage.removeItem(GIST_TOKEN_KEY);
   if (id)    localStorage.setItem(GIST_ID_KEY,    id);    else localStorage.removeItem(GIST_ID_KEY);
   gistUpdateOpenBtn(id);
@@ -2940,6 +3039,10 @@ async function gistPush() {
       if (check.ok) {
         url    = `https://api.github.com/gists/${gistId}`;
         method = 'PATCH';
+      } else if (check.status !== 404) {
+        // Bad token, rate limit or outage: keep the stored Gist ID
+        const err = await check.json().catch(() => ({}));
+        throw new Error(err.message || `HTTP ${check.status}`);
       } else {
         // Gist was deleted — create a new one
         gistId = null;
@@ -3027,7 +3130,7 @@ async function gistPull() {
       // Legacy format — bare data object, no force profiles
       data = { ...data, ...imported };
     }
-    localStorage.setItem('btAcesData', JSON.stringify(data));
+    storeItem('btAcesData', JSON.stringify(data));
     renderAll();
     renderForcesPage();
 
@@ -3063,13 +3166,15 @@ function removeBarracksRow(i) {
   data.barracksRows.splice(i, 1);
   saveData();
   renderBarracks();
+  renderDeployment();
 }
 
 function updateBarracksField(i, field, val) {
   if (!data.barracksRows) return;
   data.barracksRows[i][field] = val;
+  if (field === 'deployCount' && !+val) data.barracksRows[i].assignedPilot = '';
   saveData();
-  if (field === 'deployCount' || field === 'pv') renderDeployment();
+  renderDeployment();
 }
 
 function toggleBarracksLoss(i, lossIdx, checked) {
@@ -3080,6 +3185,7 @@ function toggleBarracksLoss(i, lossIdx, checked) {
   const losses = data.barracksRows[i].losses;
   if (losses[0] && losses[1] && losses[2]) {
     data.barracksRows[i].deployCount = '0';
+    data.barracksRows[i].assignedPilot = '';
   }
   saveData();
   renderBarracks();
@@ -3188,15 +3294,12 @@ function setJournalFilter(filter, btn) {
 
 function addJournalEntry() {
   if (!data.journalEntries) data.journalEntries = [];
-  // Use in-universe date hint based on campaign name, fallback to today formatted as BT-ish
-  const today = new Date();
-  const btYear = today.getFullYear() + 1000; // rough BT-era offset for flavor
-  const dateStr = today.toISOString().split('T')[0];
+  const dateStr = localDateStr();
   data.journalEntries.unshift({
     id: 'je_' + Date.now(),
     title: '',
     body: '',
-    type: 'ic',
+    type: journalFilter === 'gm' ? 'gm' : 'ic', // match the current filter so the new entry is visible
     date: dateStr,
     createdAt: Date.now()
   });
@@ -3299,7 +3402,7 @@ function renderJournalEntries() {
       <div class="journal-entry-footer">
         <span class="journal-meta-label">Entry Title</span>
         <div style="flex:1;min-width:120px">
-          <input type="text"
+          <input type="text" class="journal-entry-title-input"
             value="${esc(e.title)}"
             placeholder="e.g. After the Fall of Hesperus II"
             onchange="updateJournalEntry('${e.id}','title',this.value)"
@@ -3346,8 +3449,13 @@ if (!data.pilotCards.length) { addPilotCard(); }
 // SERVICE WORKER REGISTRATION
 // ─────────────────────────────────────────
 if ('serviceWorker' in navigator) {
+  let reloadOnUpdate = false;
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').then(reg => {
+
+      // The page itself always comes fresh from the network when online, so a version
+      // already waiting at load can take over quietly
+      if (reg.waiting && navigator.serviceWorker.controller) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
 
       // Check for updates every time the app is focused
       document.addEventListener('visibilitychange', () => {
@@ -3360,17 +3468,17 @@ if ('serviceWorker' in navigator) {
           if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
             // A new version is waiting — prompt the user
             if (confirm('A new version is available. Reload to update?')) {
+              reloadOnUpdate = true;
               newSW.postMessage({ type: 'SKIP_WAITING' });
-              window.location.reload();
             }
           }
         });
       });
     });
 
-    // Reload when the new SW takes control
+    // Reload when the new SW takes control, but only if the user agreed to it
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      window.location.reload();
+      if (reloadOnUpdate) window.location.reload();
     });
   });
 }

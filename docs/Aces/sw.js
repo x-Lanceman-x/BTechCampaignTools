@@ -1,8 +1,17 @@
 const CACHE_PREFIX = 'bt-aces-'; // keep this the same
-const CACHE_NAME = CACHE_PREFIX + 'v15'; // bump this
+const CACHE_NAME = CACHE_PREFIX + 'v16'; // bump this
+const START_PAGE = './BattleTechAcesLog.html';
+const OFFLINE_FILES = [START_PAGE, './manifest.json', './Aces16.png', './Aces192.png', './Aces512.png'];
 
 self.addEventListener('install', event => {
-  self.skipWaiting(); // no pre-caching, let fetch handler build cache naturally
+  // Waits until the page asks for SKIP_WAITING, so the user can choose when to update
+  // Store the page now: otherwise the tool has no offline copy until its second online
+  // visit, and loses the one it had each time the version is bumped
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(cache =>
+      Promise.allSettled(OFFLINE_FILES.map(url => cache.add(new Request(url, { cache: 'reload' }))))
+    )
+  );
 });
 
 self.addEventListener('activate', event => {
@@ -20,11 +29,13 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(event.request)
         .then(response => {
+          if (response.ok) { // never replace the offline copy with an error page
           const clone = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+        }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(async () => (await caches.match(event.request, { ignoreSearch: true })) || caches.match(START_PAGE))
     );
     return;
   }
