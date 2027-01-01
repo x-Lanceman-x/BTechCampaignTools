@@ -283,7 +283,8 @@ function rollMaps(){
 
   // Keep locked maps in their slots; everything else gets rerolled
   const slots = state.maps.map(m => m.locked ? m : null);
-  while(slots.length > count && slots[slots.length-1] === null) slots.pop();
+  // Fewer maps than last time: drop unlocked slots from the end, never a locked map
+  for(let i=slots.length-1;i>=0 && slots.length>count;i--){ if(slots[i] === null) slots.splice(i,1); }
   while(slots.length < count) slots.push(null);
 
   const used = new Set(slots.filter(Boolean).map(m => m.name));
