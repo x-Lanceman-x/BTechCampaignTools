@@ -25,8 +25,8 @@
   body{
     font:600 15px/1.35 'Rajdhani','Segoe UI',system-ui,sans-serif;
     display:grid;height:100dvh;
-    grid-template:auto auto minmax(0,1.1fr) minmax(0,1fr) auto / 262px minmax(0,1fr) 300px;
-    grid-template-areas:"top top top" "blue tools red" "blue map red" "key map details" "status status status";
+    grid-template:auto auto auto minmax(0,1fr) minmax(0,1.05fr) auto / 262px minmax(0,1fr) 300px;
+    grid-template-areas:"top top top" "blue tools red" "blue turn red" "blue map red" "key map details" "status status status";
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
   button,input,select,textarea{font:inherit;color:inherit;}
@@ -54,6 +54,25 @@
   .tools{grid-area:tools;display:flex;gap:6px 14px;padding:8px 10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border);}
   .tools .group{display:flex;gap:4px;align-items:center;}
   .tools .lbl{color:var(--text-dim);margin-right:2px;}
+  .tools{gap:6px 10px;} .tools .btn{padding:3px 7px;}
+  .turn{grid-area:turn;display:flex;align-items:center;gap:6px 12px;padding:6px 10px;flex-wrap:wrap;border-bottom:1px solid var(--border);}
+  .turn strong{font:600 17px/1.2 var(--head);color:var(--gold-light);}
+  .turn .contacts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;} .turn .btn.contact{border-color:#fff6cf;color:#fff6cf;}
+  .turn #logBtn{margin-left:auto;}
+  .score{display:flex;align-items:center;gap:6px;margin:0 0 8px;flex-wrap:wrap;} .score b{font:400 22px/1 var(--mono);color:var(--c);min-width:26px;text-align:center;}
+  .score .btn{min-width:32px;padding:3px 8px;}
+  .held{fill:var(--c);fill-opacity:.13;stroke:var(--c);stroke-width:2;stroke-opacity:.75;pointer-events:none;}
+  .clash{fill:none;stroke:#fff6cf;stroke-width:2.5;stroke-dasharray:7 4;} .clash.halo{stroke-width:8;stroke-dasharray:none;}
+  .moved .force{fill:var(--darker);stroke:var(--c);stroke-width:2;} .moved .ftag{fill:var(--c);}
+  .src{color:var(--text-dim);} .src a,.link{color:var(--gold-light);}
+  .notice{border:1px solid var(--gold);padding:6px 10px;margin:0 0 8px;color:var(--gold-light);}
+  .notice .addrow{margin-top:6px;}
+  #forceLink:not(:empty){padding:8px 18px 0;}
+  #log{width:min(640px,95vw);} #logList{max-height:54dvh;overflow:auto;margin:0 0 12px;}
+  #logList h3{font:600 16px var(--head);color:var(--gold-light);margin:12px 0 4px;} #logList ul{list-style:none;margin:0;padding:0;}
+  #logList li{padding:3px 0 3px 10px;border-left:2px solid var(--border);overflow-wrap:anywhere;white-space:pre-wrap;} #logList li.battle{border-color:#fff6cf;color:#fff6cf;}
+  #logList .ph{color:var(--text-dim);}
+  .pickf{border:1px solid var(--border);padding:6px 10px;margin:0 0 10px;min-width:0;} .pickf legend{color:var(--c);padding:0 4px;}
 
   /* ── Panels ── */
   .panel{padding:12px 14px;overflow:auto;min-height:0;min-width:0;background:var(--panel);}
@@ -75,7 +94,7 @@
   .tok{width:24px;height:24px;flex:none;}
 
   .terrains{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;}
-  .terrains button,.terrains .k{display:flex;align-items:center;gap:5px;min-height:32px;background:none;border:1px solid transparent;padding:1px 2px;font-size:14px;min-width:0;text-align:left;line-height:1.05;}
+  .terrains button,.terrains .k{display:flex;align-items:center;gap:5px;min-height:30px;background:none;border:1px solid transparent;padding:1px 2px;font-size:14px;min-width:0;text-align:left;line-height:1.05;}
   .terrains button:hover{background:var(--panel2);}
   .terrains button[aria-pressed="true"]{border-color:var(--gold);background:rgba(201,162,39,.12);color:var(--gold-light);}
   .terrains svg{width:28px;height:25px;flex:none;}
@@ -167,14 +186,14 @@
 
   @media (max-width:960px){
     html,body{height:auto;}
-    body{height:auto;grid-template:auto auto min(66dvh,120vw) auto auto auto / 1fr 1fr;
-      grid-template-areas:"top top" "tools tools" "map map" "status status" "key details" "blue red";}
+    body{height:auto;grid-template:auto auto auto min(66dvh,120vw) auto auto auto / 1fr 1fr;
+      grid-template-areas:"top top" "tools tools" "turn turn" "map map" "status status" "key details" "blue red";}
     .panel{overflow:visible;}
     .tools,.top{position:static;}
   }
   @media (max-width:640px){
-    body{grid-template:auto auto min(62dvh,125vw) auto auto auto auto auto / minmax(0,1fr);
-      grid-template-areas:"top" "tools" "map" "status" "key" "details" "blue" "red";}
+    body{grid-template:auto auto auto min(62dvh,125vw) auto auto auto auto auto / minmax(0,1fr);
+      grid-template-areas:"top" "tools" "turn" "map" "status" "key" "details" "blue" "red";}
     .btn{min-height:38px;}
     .panel{border-left:0!important;border-right:0!important;}
     .top .cname{flex-basis:100%;order:5;}
@@ -231,6 +250,8 @@
   </div>
 </div>
 
+<div class="turn" id="turn"><strong id="turnLbl"></strong><button class="btn" id="turnBtn"></button><div class="contacts" id="contacts"></div><button class="btn" id="logBtn">Campaign log</button></div>
+
 <section class="panel" id="blue" aria-label="Blue force"></section>
 <section class="panel" id="key" aria-label="Map key"></section>
 <main class="mapwrap">
@@ -261,6 +282,7 @@
       <label class="f"><span>Units in each</span><input type="number" id="sLimU" min="1" max="999"></label>
       <label class="f"><span>Total BV or PV</span><input type="number" id="sLimP" min="1" max="9999999"></label>
     </div>
+    <label class="f"><span>Phases in each turn, separated by commas. Leave blank for none.</span><input type="text" id="sPhases" maxlength="300" placeholder="Movement, Combat, Supply"></label>
     <label class="f"><span>Briefing, shown to both players</span><textarea id="sBrief" maxlength="4000"></textarea></label>
     <label class="f"><span>GM notes, hidden from players</span><textarea id="sGm" maxlength="4000"></textarea></label>
     <label class="check"><input type="checkbox" id="sScan"> Show scanlines on the map</label>
@@ -272,10 +294,19 @@
 <dialog id="force" aria-labelledby="forceH">
   <div class="fhead"><h2 id="forceH"></h2><span id="forceSum"></span>
     <div class="group"><button class="btn" id="fUndo" title="Ctrl+Z">Undo</button><button class="btn" id="fNew">New formation</button><button class="btn" id="fAdd">Add unit</button><button class="btn" id="fImport">Import units</button><button class="btn" id="fClose" aria-pressed="true">Done</button></div></div>
+  <div id="forceLink"></div>
   <div id="forceMsg" role="status"></div>
   <div id="forceBody"></div>
   <div id="selBar"></div>
 </dialog>
+
+<dialog id="log" aria-labelledby="logH">
+  <h2 id="logH">Campaign log</h2><div id="logList" tabindex="0"></div>
+  <label class="f"><span>Add a note</span><textarea id="logNote" maxlength="1000"></textarea></label>
+  <div class="foot"><button class="btn" id="logAdd">Add note</button><button class="btn" id="logClose" aria-pressed="true">Done</button></div>
+</dialog>
+
+<dialog id="battle" aria-labelledby="batH"><h2 id="batH"></h2><div id="batBody"></div></dialog>
 
 <dialog id="imp" aria-labelledby="impH">
   <h2 id="impH"></h2><div id="impBody"></div>
@@ -304,12 +335,17 @@ const TERRAIN = {
   water:     {name:'Water',      table:0,  color:'#3a6a96', d:'M-15-4q3.75-5 7.5 0t7.5 0 7.5 0 7.5 0M-15 5q3.75-5 7.5 0t7.5 0 7.5 0 7.5 0'},
   impass:    {name:'Impassable', table:0,  color:'#79808f', d:'M-11-11L11 11M11-11L-11 11'}
 };
+const TRACKERS = {
+  'CC Mercs':      {data:'btMercContract',  saved:'btMercUnitProfiles',  open:'btMercActiveUnit',  page:'../CCMercs/CCMercsContractSheet.html'},
+  'Chaos Campaign':{data:'btChaosCampaign', saved:'btChaosUnitProfiles', open:'btChaosActiveUnit', page:'../CamOpsChaos/CamOpsChaos.html'}
+};
 const KINDS = {
   base:{name:'Home base',    both:'Neutral',     d:'M-10 8V-8h5v4h3v-4h4v4h3v-4h5V8z'},
   lz:  {name:'Landing zone', both:'Either side', d:'M-10-9H10L0 10z'},
   obj: {name:'Objective',    both:'Both sides',  d:'M0-12L12 0 0 12-12 0z'}
 };
 const SIDES = ['blue','red'];
+const other = s => s === 'blue' ? 'red' : 'blue';
 const sideName = s => doc.sides[s].name || (s === 'blue' ? 'Blue' : 'Red');
 const sideLabel = (s, kind) => s === 'both' ? KINDS[kind].both : sideName(s);
 
@@ -324,15 +360,17 @@ const colRow = k => [+k.slice(0,2), +k.slice(2)];
 const inMap = (c, r, m = doc.map) => c >= 1 && r >= 1 && c <= m.cols && r <= m.rows;
 
 // formations: {id, name, tag, hex:"" when off the map, notes, units}; reserve: units not in a formation
-const newSide = () => ({name:'', formations:[], reserve:[]});
-const newFormation = (name, units = []) => ({id:uid(), name, tag:'', hex:'', notes:'', units});
+// link: the tracker a side's force follows, or null. Linked units take their details from it.
+const newSide = () => ({name:'', formations:[], reserve:[], link:null, score:0});
+const newFormation = (name, units = []) => ({id:uid(), name, tag:'', hex:'', moved:false, notes:'', units});
 function blank(){
   return {format:FORMAT, version:VERSION, id:uid(), name:'New campaign', briefing:'', gmNotes:'',
-    map:{cols:16, rows:17, hexes:{}},   // hexes: {"0101":{t:"wooded", mods:[{id,name,notes}]}}
+    map:{cols:16, rows:17, hexes:{}},   // hexes: {"0101":{t:"wooded", held:"blue", mods:[{id,name,notes}]}}
     sites:[],                            // {id, kind, side, hex, name, notes, points, vis:"all"|"side"|"gm"}
     sides:{blue:newSide(), red:newSide()},
     limits:{formations:'', units:'', points:''},   // blank means no limit
-    log:[]};
+    phases:[], turn:{n:0, phase:0},          // turn 0 is setup, before play starts
+    log:[]};                               // {turn, phase, kind, text}
 }
 
 // Rebuild anything loaded from a file or storage so only expected values get through
@@ -354,19 +392,24 @@ function clean(raw){
     if (Object.hasOwn(TERRAIN, v.t)) h.t = v.t;
     const mods = arr(v.mods).slice(0, 20).map(x => ({id:uid(), name:str(x && x.name, 60), notes:str(x && x.notes, 1000)}));
     if (mods.length) h.mods = mods;
-    if (h.t || h.mods) out.map.hexes[k] = h;
+    if (SIDES.includes(v.held)) h.held = v.held;
+    if (h.t || h.mods || h.held) out.map.hexes[k] = h;
   }
   out.sites = arr(raw.sites).filter(s => s && Object.hasOwn(KINDS, s.kind) && okKey(String(s.hex))).slice(0, 500).map(s => newSite(s.kind, ['blue','red','both'].includes(s.side) ? s.side : 'both', String(s.hex), {
     name:str(s.name, 60), notes:str(s.notes, 2000), points:points(s.points), vis:['all','side','gm'].includes(s.vis) ? s.vis : 'all'}));
   for (const s of SIDES){
     const r = (raw.sides || {})[s] || {};
     out.sides[s].name = str(r.name, 40);
+    out.sides[s].score = Math.round(Math.max(-9999, Math.min(9999, +r.score || 0)));
+    if (r.link && Object.hasOwn(TRACKERS, r.link.app)) out.sides[s].link = {app:r.link.app, profile:str(r.link.profile, 60), name:str(r.link.name, 80), device:str(r.link.device, 40), left:arr(r.link.left).map(x => str(x, 80)).filter(Boolean).slice(0, 500)};
     out.sides[s].reserve = arr(r.reserve).slice(0, 1000).map(cleanUnit).filter(Boolean);
     out.sides[s].formations = arr(r.formations).slice(0, 200).filter(Boolean).map(f => ({...newFormation(str(f.name, 60), arr(f.units).slice(0, 1000).map(cleanUnit).filter(Boolean)),
-      tag:str(f.tag, 3), notes:str(f.notes, 2000), hex:okKey(String(f.hex)) ? String(f.hex) : ''}));
+      moved:!!f.moved, tag:str(f.tag, 3), notes:str(f.notes, 2000), hex:okKey(String(f.hex)) ? String(f.hex) : ''}));
   }
   for (const k in out.limits) out.limits[k] = limit((raw.limits || {})[k]);
-  out.log = arr(raw.log);
+  out.phases = arr(raw.phases).map(x => str(x, 30).trim()).filter(Boolean).slice(0, 12);
+  const T = raw.turn || {}; out.turn.n = Math.min(9999, Math.max(0, Math.round(+T.n) || 0)); out.turn.phase = Math.min(Math.max(0, out.phases.length - 1), Math.max(0, Math.round(+T.phase) || 0));
+  out.log = arr(raw.log).filter(x => x && typeof x.text === 'string').slice(-2000).map(x => ({turn:Math.max(0, Math.round(+x.turn) || 0), phase:str(x.phase, 30), kind:str(x.kind, 12), text:str(x.text, 1500)}));
   return out;
 }
 const limit = v => +v >= 1 ? Math.min(9999999, Math.round(+v)) : '';
@@ -379,7 +422,7 @@ function cleanUnit(u){
   const t = (v, n) => String(v ?? '').trim().slice(0, n), name = t(u.name, 80);
   if (!name) return null;
   return {id:uid(), name, pilot:t(u.pilot, 60), skill:t(u.skill, 10), size:num(u.size), value:num(u.value), scale:u.scale === 'as' ? 'as' : 'bt',
-    status:Object.hasOwn(STATUS, u.status) ? u.status : ''};
+    status:Object.hasOwn(STATUS, u.status) ? u.status : '', linked:!!u.linked, gone:!!(u.linked && u.gone), ref:t(u.ref, 90)};
 }
 const points = v => v === '' || v == null || isNaN(+v) ? '' : Math.min(999, Math.max(0, Math.round(+v)));
 function newSite(kind, side, hex, extra){
@@ -408,6 +451,11 @@ function savePrefs(){ try { localStorage.setItem(PREFS, JSON.stringify(prefs)); 
 
 // ── Undo: each entry is the whole campaign before a change ──
 const undoStack = [], redoStack = [];
+function note(kind, text){
+  if (!doc.turn.n && kind !== 'note' && kind !== 'battle') return;   // moving pieces around during setup isn't history
+  doc.log.push({turn:doc.turn.n, phase:doc.phases[doc.turn.phase] || '', kind, text});
+  if (doc.log.length > 2000) doc.log.shift();
+}
 function push(before){
   if (before === JSON.stringify(doc)) return false;
   undoStack.push({json:before, by:prefs.view}); if (undoStack.length > 100) undoStack.shift();
@@ -422,7 +470,7 @@ function step(from, to){
   to.push({json:JSON.stringify(doc), by:e.by});
   doc = JSON.parse(e.json);
   if (selKey && !inMap(...colRow(selKey))) selKey = null;
-  save(); renderAll();
+  syncLinks(); save(); renderAll();
 }
 
 // ── The one place that decides what a viewer may see. ──
@@ -509,11 +557,16 @@ function tagOf(f){
   return (w.length > 1 ? w.slice(0, 3).map(x => /^\d+$/.test(x) ? x : x[0]).join('') : (w[0] || '?')).slice(0, 3).toUpperCase();
 }
 function forceToken(f, s){
-  const g = el('g', {class:'side-' + s}), t = el('text', {class:'ftag', y:3.2}); t.textContent = tagOf(f);
+  const g = el('g', {class:'side-' + s + (f.moved ? ' moved' : '')}), t = el('text', {class:'ftag', y:3.2}); t.textContent = tagOf(f);
   g.append(el('path', {d:FORCE_D, class:'force halo'}), el('path', {d:FORCE_D, class:'force' + (f.id === selForm ? ' on' : '')}), t); return g;
 }
 const forceIcon = (f, s) => el('svg', {viewBox:'-15 -13 30 28', class:'tok', 'aria-hidden':'true'}, forceToken(f, s));
 const formations = () => SIDES.flatMap(s => doc.sides[s].formations.map(f => ({f, s})));
+const isClash = xs => SIDES.every(s => xs.some(x => x.s === s && active(x.f.units).length + (x.f.units.length ? 0 : 1)));
+function clashes(){
+  const by = {}; formations().forEach(x => { if (x.f.hex && canSeeFormation(x)) (by[x.f.hex] ||= []).push(x); });
+  return Object.keys(by).filter(k => isClash(by[k])).sort();
+}
 const formById = id => formations().find(x => x.f.id === id);
 const icon = s => el('svg', {viewBox:'-15 -15 30 30', class:'tok', 'aria-hidden':'true'}, token(s));
 
@@ -533,6 +586,7 @@ function paintHex(k){
   const co = el('text', {class:'co', y:-17}); co.textContent = k;
   g.replaceChildren(p);
   if (t) g.append(el('use', {href:'#t-' + hx.t, y:3, style:`color:${t.color}`}));
+  if (hx.held) g.append(el('path', {d:hexPath(.9), class:`held side-${hx.held}`}));
   g.append(co);
   if (hx.mods){
     const n = el('text', {class:'modn', x:18, y:-7.5}); n.textContent = hx.mods.length;
@@ -555,6 +609,7 @@ function renderSites(){
         else { const t = el('text', {class:'pts side-both', x:cx, y:y + cy + 4}); t.textContent = '+' + (n - show); frag.append(t); }
       }
     };
+    if (isClash(forces)) frag.append(...['clash halo','clash'].map(c => el('path', {d:hexPath(.97), class:c, transform:`translate(${x} ${y})`})));
     row(sites, token, both ? -9 : 4, both ? .72 : 1.35);
     row(forces, o => forceToken(o.f, o.s), both ? 13 : 4, both ? .9 : 1.4);
   }
@@ -578,7 +633,9 @@ function renderHover(){
     const [x, y] = center(...colRow(k)); return 'M' + corners().map(([a, b]) => (a+x).toFixed(1) + ' ' + (b+y).toFixed(1)).join('L') + 'z';
   }).join(''));
   const k = hovKey || selKey, hx = k && doc.map.hexes[k];
-  $('readout').textContent = k ? `${k} ${hx && hx.t ? TERRAIN[hx.t].name : 'No terrain set'}` : `${doc.map.cols} × ${doc.map.rows} hexes`;
+  const pf = placing && formById(placing), from = pf ? pf.f.hex : selKey;
+  const away = hovKey && from && from !== hovKey ? `, ${plural(dist(...colRow(from), ...colRow(hovKey)), 'hex').replace('hexs', 'hexes')} from ${from}` : '';
+  $('readout').textContent = k ? `${k} ${hx && hx.t ? TERRAIN[hx.t].name : 'No terrain set'}${away}` : `${doc.map.cols} × ${doc.map.rows} hexes`;
 }
 
 function hexIcon(id){
@@ -599,6 +656,7 @@ function renderKey(){
       Object.entries(KINDS).map(([kind, k]) => h('div', {}, icon({kind, side:'both', vis:'all', points:''}), k.name)),
       h('div', {}, forceIcon({id:0, name:'', tag:'A1'}, 'both'), 'Formation'),
       h('div', {}, el('svg', {viewBox:'-15 -15 30 30', class:'tok', 'aria-hidden':'true'}, el('path', {d:'M0-9l10 18h-20z', class:'mod'})), 'Modifier'),
+      h('div', {}, el('svg', {viewBox:'-31 -27 62 54', class:'tok', 'aria-hidden':'true'}, el('path', {d:hexPath(.9), class:'held side-both'})), 'Controlled'),
       gm && h('div', {title:'A dashed outline means at least one player cannot see it'}, icon({kind:'obj', side:'both', vis:'gm', points:''}), 'Hidden')));
 }
 
@@ -621,14 +679,41 @@ function limitNotes(s){
   if (big) out.push([true, `${plural(big, 'formation')} over ${L.units} units`]);
   return out.map(([over, t]) => h('p', {className:over ? 'over-limit' : ''}, t + (over && !t.includes(' over ') ? ', over the limit' : '')));
 }
+const heldPoints = s => doc.sites.filter(x => x.kind === 'obj' && canSee(x) && x.side !== other(s) && (doc.map.hexes[x.hex] || {}).held === s).reduce((n, x) => n + (+x.points || 0), 0);
+function addScore(s, n){
+  commit(() => {
+    const S = doc.sides[s]; S.score += n;
+    const last = doc.log.at(-1), text = `${sideName(s)}'s score is ${S.score}.`;
+    // Several quick presses become one log line
+    if (last && last.kind === 'score' && last.turn === doc.turn.n && last.text.startsWith(sideName(s) + "'s score")) last.text = text; else note('score', text);
+  }); SIDES.forEach(renderSide);
+}
+function scoreRow(s){
+  const held = heldPoints(s), b = (t, n, label) => h('button', {type:'button', className:'btn', 'aria-label':label, onclick(){ addScore(s, n); }}, t);
+  return h('div', {className:`score side-${s}`}, 'Score', canEdit(s) && b('−', -1, 'Take a point from ' + sideName(s)), h('b', {}, doc.sides[s].score), canEdit(s) && b('+', 1, 'Give a point to ' + sideName(s)),
+    held > 0 && (canEdit(s) ? b(`Add ${held} held`, held, `Add ${held} points for objectives held by ${sideName(s)}`) : h('span', {className:'src'}, `${held} held`)));
+}
+const pageLink = (app, text) => location.protocol.startsWith('http') ? h('a', {href:TRACKERS[app].page, target:'_blank', rel:'noopener'}, text) : text;
+function goneNotice(s, done){
+  const us = allUnits(s).filter(u => u.gone), app = (doc.sides[s].link || {}).app || 'the tracker';
+  if (!us.length || !canEdit(s)) return null;
+  const one = us.length === 1, act = (t, fn) => h('button', {type:'button', className:'btn', onclick(){ commit(fn); done(); }}, t);
+  return h('div', {className:'notice'}, `${us.map(u => u.name).join(', ')} ${one ? 'is' : 'are'} no longer in ${app}.`, h('div', {className:'addrow'},
+    act(one ? 'Remove it here' : 'Remove them here', () => { takeUnits(s, new Set(us.map(u => u.id))); }),
+    act(one ? 'Keep it' : 'Keep them', () => us.forEach(u => { const x = allUnits(s).find(y => y.id === u.id); x.gone = x.linked = false; }))));
+}
+function linkLine(s){
+  const L = doc.sides[s].link; if (!L) return null;
+  return h('p', {className:'src'}, 'Status from ', pageLink(L.app, L.app), linkState[s] ? `. ${linkState[s]}` : '.');
+}
 function forceList(s){
   const side = doc.sides[s], us = allUnits(s);
   return [
     h('h3', {style:'margin-top:0'}, 'Formations'),
-    us.length ? h('p', {}, unitsText(us)) : null, ...limitNotes(s),
+    us.length ? h('p', {}, unitsText(us)) : null, linkLine(s), goneNotice(s, refreshAll), ...limitNotes(s),
     side.formations.length ? h('ul', {className:'rows'}, side.formations.map(f => h('li', {}, h('button', {type:'button', 'aria-current':String(f.id === selForm), onclick(){ showFormation(f.id); }},
       forceIcon(f, s), h('span', {className:'nm'}, f.name || 'Unnamed formation', h('small', {className:'meta' + (overUnits(f) ? ' over-limit' : ''), style:'display:block;font-size:13px'}, unitsText(f.units))),
-      h('span', {className:'num meta'}, f.hex || 'Off map'))))) : h('p', {}, us.length ? 'No formations yet.' : 'No units yet.'),
+      h('span', {className:'num meta', style:'text-align:right'}, f.hex || 'Off map', f.moved && h('small', {style:'display:block'}, 'moved')))))) : h('p', {}, us.length ? 'No formations yet.' : 'No units yet.'),
     side.reserve.length ? h('p', {}, `${plural(side.reserve.length, 'unit')} not in a formation.`) : null,
     canEdit(s) ? h('button', {type:'button', className:'btn', onclick(){ openForce(s); }}, us.length || side.formations.length ? 'Organize force' : 'Add or import units') : null
   ].filter(Boolean);
@@ -641,12 +726,15 @@ function startPlacing(id){ placing = id; syncTools(); if (innerWidth < 961) $('m
 function placeAt(k){
   const x = formById(placing), id = placing; placing = null; syncTools();
   if (!x || !canEdit(x.s)) return;
-  commit(() => { x.f.hex = k; }); showFormation(id); say(`${x.f.name || 'Formation'} is now in ${k}.`);
+  const from = x.f.hex, name = x.f.name || 'Formation'; if (from === k) return showFormation(id);
+  const d = from ? dist(...colRow(from), ...colRow(k)) : 0, text = from ? `${name} (${sideName(x.s)}) moves from ${from} to ${k}, ${d === 1 ? '1 hex' : d + ' hexes'}.` : `${name} (${sideName(x.s)}) enters the map at ${k}.`;
+  commit(() => { x.f.hex = k; if (doc.turn.n) x.f.moved = true; note('move', text); });
+  showFormation(id); renderTurn(); say(text);
 }
 function unitRow(u, tag, props){
   const size = u.size === '' ? '' : u.scale === 'as' ? `Size ${u.size}` : `${u.size} t`, val = u.value === '' ? '' : `${u.value.toLocaleString()} ${u.scale === 'as' ? 'PV' : 'BV'}`;
   return h(tag, {className:'u' + (u.status === 'destroyed' ? ' out' : ''), ...props},
-    h('span', {className:'nm'}, h('span', {}, u.name), (u.pilot || u.skill) && h('small', {}, [u.pilot, u.skill].filter(Boolean).join(', ')), u.status && h('small', {className:'st-' + u.status}, STATUS[u.status])),
+    h('span', {className:'nm'}, h('span', {}, u.name), (u.pilot || u.skill) && h('small', {}, [u.pilot, u.skill].filter(Boolean).join(', ')), u.status && h('small', {className:'st-' + u.status}, STATUS[u.status]), u.gone && h('small', {className:'st-crippled'}, 'No longer in the tracker')),
     h('span', {className:'num'}, size, size && val && h('br'), val));
 }
 function formCard(f, s){
@@ -654,10 +742,11 @@ function formCard(f, s){
   const redraw = () => { renderSites(); SIDES.forEach(renderSide); };
   return h('div', {className:'card side-' + s},
     h('div', {className:'head'}, forceIcon(f, s), h('span', {style:'overflow-wrap:anywhere'}, f.name || 'Unnamed formation')),
-    h('p', {}, `${sideName(s)}. ${unitsText(f.units)}. ${f.hex ? 'In hex ' + f.hex : 'Off the map'}.`),
+    h('p', {}, `${sideName(s)}. ${unitsText(f.units)}. ${f.hex ? 'In hex ' + f.hex : 'Off the map'}.${f.moved ? ' Moved this turn.' : ''}`),
     edit && h('div', {className:'addrow', style:'margin-bottom:8px'},
       h('button', {type:'button', className:'btn', onclick(){ startPlacing(id); }}, f.hex ? 'Move' : 'Place on map'),
-      f.hex && h('button', {type:'button', className:'btn', onclick(){ commit(() => { F().hex = ''; }); showFormation(id); }}, 'Take off map'),
+      f.hex && h('button', {type:'button', className:'btn', onclick(){ commit(() => { note('move', `${f.name || 'Formation'} (${sideName(s)}) leaves the map from ${f.hex}.`); F().hex = ''; }); showFormation(id); renderTurn(); }}, 'Take off map'),
+      doc.turn.n > 0 && f.hex && h('button', {type:'button', className:'btn', onclick(){ commit(() => { F().moved = !F().moved; }); refreshAll(); }}, f.moved ? 'Mark as not moved' : 'Mark as moved'),
       h('button', {type:'button', className:'btn', onclick(){ openForce(s); }}, 'Organize')),
     f.units.map(u => unitRow(u, 'div')),
     edit ? h('div', {}, h('div', {className:'two', style:'grid-template-columns:2fr 1fr'},
@@ -676,7 +765,7 @@ function renderSide(s){
   };
   const keep = $(s).scrollTop;
   $(s).replaceChildren(h('h2', {}, sideName(s)),
-    ...forceList(s),
+    scoreRow(s), ...forceList(s),
     ...list('base', 'Home bases'), ...list('lz', 'Landing zones'), ...list('obj', 'Objectives'));
   if (!mine.length && isGM()) $(s).append(h('p', {style:'margin-top:12px'}, 'Use the Place tools to give this side a base, landing zones and objectives.'));
   $(s).scrollTop = keep;
@@ -723,16 +812,23 @@ function modCard(k, m){
   if (!isGM()) return h('div', {className:'card'}, h('div', {className:'head', style:'--c:var(--gold-light)'}, m.name || 'Modifier'), m.notes && h('p', {className:'note'}, m.notes));
   return h('div', {className:'card'},
     h('div', {className:'head', style:'--c:var(--gold-light)'}, 'Modifier', h('button', {type:'button', className:'btn danger', onclick(){
-      commit(() => { const hx = doc.map.hexes[k]; hx.mods = hx.mods.filter(x => x.id !== id); if (!hx.mods.length) delete hx.mods; if (!hx.t && !hx.mods) delete doc.map.hexes[k]; });
+      commit(() => { const hx = doc.map.hexes[k]; hx.mods = hx.mods.filter(x => x.id !== id); if (!hx.mods.length) delete hx.mods; if (!hx.t && !hx.mods && !hx.held) delete doc.map.hexes[k]; });
       afterEdit(true); say('Modifier removed. Undo brings it back.');
     }}, 'Remove')),
     textField('Name', () => m.name, v => { M().name = v; }, 60),
     textField('Effect', () => m.notes, v => { M().notes = v; }, 1000, true));
 }
+function setHeld(k, s){
+  const hx = doc.map.hexes[k] || {}, was = hx.held || '';
+  if (was === s) return;
+  if (s) hx.held = s; else delete hx.held;
+  if (hx.t || hx.mods || hx.held) doc.map.hexes[k] = hx; else delete doc.map.hexes[k];
+  note('control', s ? `${sideName(s)} takes control of ${k}.` : `Nobody controls ${k} now.`);
+}
 function setTerrain(k, t){
   const hx = doc.map.hexes[k] || {};
   if (t) hx.t = t; else delete hx.t;
-  if (hx.t || hx.mods) doc.map.hexes[k] = hx; else delete doc.map.hexes[k];
+  if (hx.t || hx.mods || hx.held) doc.map.hexes[k] = hx; else delete doc.map.hexes[k];
 }
 function renderDetails(){
   const box = $('details'), k = selKey, gm = isGM(), chosen = formById(selForm);
@@ -747,7 +843,11 @@ function renderDetails(){
   const hx = doc.map.hexes[k] || {}, t = TERRAIN[hx.t], sites = doc.sites.filter(s => s.hex === k && canSee(s));
   const out = [h('h2', {}, 'Hex ', h('span', {className:'num', style:'font-size:17px'}, k))];
   if (gm) out.push(pick('Terrain', hx.t || '', [['','Not set'], ...Object.entries(TERRAIN).map(([id, x]) => [id, x.name])], v => setTerrain(k, v)));
-  out.push(h('p', {}, (gm ? '' : t ? t.name + '. ' : 'No terrain set. ') + (t ? t.table ? `Battles here use Map Selector table ${t.table}.` : 'No Map Selector table for this terrain.' : '')));
+  const web = location.protocol.startsWith('http');
+  out.push(h('p', {}, gm ? '' : t ? t.name + '. ' : 'No terrain set. ', t ? t.table ? ['Battles here use Map Selector table ', `${t.table}. `, web && h('a', {className:'link', href:`../MapSelector/MapsheetSelector.html#table=${t.table}`, target:'_blank', rel:'noopener'}, 'Roll maps')] : 'No Map Selector table for this terrain.' : ''));
+  const inHex = formations().filter(x => x.f.hex === k && canSeeFormation(x));
+  if (isClash(inHex)) out.push(h('div', {className:'notice'}, 'Both sides have formations here.', h('div', {className:'addrow'}, h('button', {type:'button', className:'btn', onclick(){ openBattle(k); }}, 'Record battle'))));
+  out.push(pick('Controlled by', hx.held || '', [['','Nobody'], ...SIDES.map(x => [x, sideName(x)])], v => setHeld(k, v)));
   const here = formations().filter(x => x.f.hex === k && canSeeFormation(x)).sort((a, b) => (b.f.id === selForm) - (a.f.id === selForm));
   out.push(...here.map(x => formCard(x.f, x.s)), ...sites.map(siteCard), ...(hx.mods || []).map(m => modCard(k, m)));
   if (gm) out.push(h('h3', {}, 'Add to this hex'), h('div', {className:'addrow'},
@@ -765,7 +865,7 @@ let tool = firstRun ? 'paint' : 'select', terrain = 'grass', brush = 0, side = '
 const pressed = (root, attr, val) => root.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
 function activeTool(){ return isGM() ? tool : 'select'; }
 function syncTools(){
-  $('tools').hidden = !isGM();
+  $('tools').hidden = $('setupBtn').hidden = !isGM();   // Setup holds the GM notes
   pressed($('toolBtns'), 'tool', tool); pressed($('placeBtns'), 'tool', tool);
   pressed($('brush'), 'r', brush); pressed($('side'), 'side', side); pressed($('views'), 'view', prefs.view);
   $('undo').disabled = !canStep(undoStack); $('redo').disabled = !canStep(redoStack);
@@ -937,7 +1037,7 @@ function say(t, err){ const m = $('msg'); m.textContent = t; m.classList.toggle(
 const hasWork = () => Object.keys(doc.map.hexes).length || doc.sites.length || SIDES.some(s => allUnits(s).length || doc.sides[s].formations.length);
 function replaceDoc(next, text){
   if (hasWork() && !confirm(`Replace "${doc.name}"? Export it first if you want to keep a copy.`)) return false;
-  commit(() => { doc = next; }); selKey = selForm = placing = null; hovKey = null; renderAll(); fit(); say(text); return true;
+  commit(() => { doc = next; }); syncLinks(); selKey = selForm = placing = null; hovKey = null; renderAll(); fit(); say(text); return true;
 }
 
 $('setupBtn').onclick = () => {
@@ -945,7 +1045,7 @@ $('setupBtn').onclick = () => {
   $('sBlue').placeholder = 'Blue'; $('sRed').placeholder = 'Red';
   $('sCols').value = doc.map.cols; $('sRows').value = doc.map.rows;
   $('sLimF').value = doc.limits.formations; $('sLimU').value = doc.limits.units; $('sLimP').value = doc.limits.points;
-  $('sBrief').value = doc.briefing; $('sGm').value = doc.gmNotes; $('sScan').checked = prefs.scan;
+  $('sPhases').value = doc.phases.join(', '); $('sBrief').value = doc.briefing; $('sGm').value = doc.gmNotes; $('sScan').checked = prefs.scan;
   $('setup').returnValue = ''; $('setup').showModal();
 };
 $('setupForm').addEventListener('submit', e => {
@@ -960,6 +1060,8 @@ $('setupForm').addEventListener('submit', e => {
     doc.sides.blue.name = $('sBlue').value.trim(); doc.sides.red.name = $('sRed').value.trim();
     doc.briefing = $('sBrief').value.trim(); doc.gmNotes = $('sGm').value.trim();
     doc.limits = {formations:limit($('sLimF').value), units:limit($('sLimU').value), points:limit($('sLimP').value)};
+    doc.phases = $('sPhases').value.split(',').map(x => x.trim().slice(0, 30)).filter(Boolean).slice(0, 12);
+    doc.turn.phase = Math.min(doc.turn.phase, Math.max(0, doc.phases.length - 1));
     doc.map.cols = cols; doc.map.rows = rows;
     formations().forEach(({f}) => { if (f.hex && off(f.hex)) f.hex = ''; });
     for (const k of Object.keys(doc.map.hexes)) if (off(k)) delete doc.map.hexes[k];
@@ -1002,7 +1104,8 @@ function moveUnits(ids, to){
   commit(() => { const us = takeUnits(orgSide, ids); groups(orgSide).find(g => g.id === to).units.push(...us); });
   picked.clear(); refreshForce();
 }
-function refreshForce(){ renderForce(); renderSites(); SIDES.forEach(renderSide); renderDetails(); syncTools(); }
+function refreshAll(){ renderSites(); SIDES.forEach(renderSide); renderDetails(); renderTurn(); syncTools(); }
+function refreshForce(){ renderForce(); refreshAll(); }
 function nextName(s){ const n = new Set(doc.sides[s].formations.map(f => f.name)); let i = 1; while (n.has('Formation ' + i)) i++; return 'Formation ' + i; }
 
 function renderForce(){
@@ -1010,6 +1113,9 @@ function renderForce(){
   const us = allUnits(s); picked = new Set([...picked].filter(id => us.some(u => u.id === id)));
   $('forceH').textContent = sideName(s) + ' force'; $('forceH').style.color = `var(--${s})`;
   $('forceSum').replaceChildren(us.length ? unitsText(us) : 'No units yet', ...limitNotes(s).map(p => h('span', {className:p.className, style:'margin-left:14px'}, p.textContent)));
+  const L = side.link;
+  $('forceLink').replaceChildren(...[L && h('p', {className:'src', style:'margin:0 0 6px'}, `Linked to ${L.name} in `, pageLink(L.app, L.app), `. ${linkState[s] || 'Unit details and status follow it automatically.'} `,
+    h('button', {type:'button', className:'btn', title:'Stop following the tracker so these units can be edited here', onclick(){ commit(() => { side2link(); }); refreshForce(); flash('Unlinked. You can edit these units here now.'); }}, 'Unlink')), goneNotice(s, refreshForce)].filter(Boolean));
   const box = g => {
     const res = g.id === 'reserve', n = picked.size && [...picked].some(id => !g.units.some(u => u.id === id)) ? picked.size : 0;
     const d = h('section', {className:'fm side-' + s, 'aria-label':res ? 'Not in a formation' : g.name},
@@ -1035,12 +1141,13 @@ function renderForce(){
   if (focus){ const f = $('force').querySelector(`[data-fid="${focus}"]`); if (f) f.focus({preventScroll:true}); }
 }
 const side2 = id => doc.sides[orgSide].formations.find(f => f.id === id) || {};
+const side2link = () => { doc.sides[orgSide].link = null; allUnits(orgSide).forEach(u => { u.linked = u.gone = false; }); linkState[orgSide] = ''; };
 const unitById = id => allUnits(orgSide).find(u => u.id === id);
 
 const fieldWide = (l, i) => { const f = field(l, i); f.style.flexBasis = '125px'; return f; };
 function renderSelBar(){
   const bar = $('selBar'); if (!picked.size) return bar.replaceChildren();
-  const ids = [...picked], one = ids.length === 1 && unitById(ids[0]);
+  const ids = [...picked], locked = ids.some(id => (unitById(id) || {}).linked), one = ids.length === 1 && !locked && unitById(ids[0]), app = (doc.sides[orgSide].link || {}).app;
   const set = (k, v) => { commit(() => ids.forEach(id => { const u = unitById(id); if (u) u[k] = v; })); refreshForce(); };
   const inp = (label, k, max, cls, clean = v => v.trim()) => { const f = field(label, h('input', {type:'text', value:one[k], maxLength:max, 'data-fid':'e-' + k, onchange(){
     const v = clean(this.value); if (k === 'name' && !v){ this.value = one.name; return; } commit(() => { unitById(one.id)[k] = v; });
@@ -1050,8 +1157,11 @@ function renderSelBar(){
   const st = field('Status', h('select', {'data-fid':'e-status', onchange(){ set('status', this.value); }}, !one && h('option', {value:'', disabled:true, selected:true}, 'Set status'), Object.entries(STATUS).map(([v, t]) => h('option', {value:v, selected:!!one && one.status === v}, t))));
   bar.replaceChildren(...(one ? [inp('Unit', 'name', 80, 'wide'), inp('Pilot', 'pilot', 60, 'wide'), inp('Skill', 'skill', 10),
       fieldWide('Game', h('select', {'data-fid':'e-scale', onchange(){ set('scale', this.value); }}, h('option', {value:'bt', selected:one.scale === 'bt'}, 'BattleTech'), h('option', {value:'as', selected:one.scale === 'as'}, 'Alpha Strike'))),
-      inp(one.scale === 'as' ? 'Size' : 'Tons', 'size', 6, '', num), inp(one.scale === 'as' ? 'PV' : 'BV', 'value', 8, '', num)] : [h('span', {}, `${ids.length} units selected`)]), st,
-    h('button', {type:'button', className:'btn danger', onclick(){ commit(() => takeUnits(orgSide, new Set(ids))); picked.clear(); refreshForce(); flash(`${plural(ids.length, 'unit')} removed. Undo brings ${ids.length === 1 ? 'it' : 'them'} back.`); }}, 'Remove'),
+      inp(one.scale === 'as' ? 'Size' : 'Tons', 'size', 6, '', num), inp(one.scale === 'as' ? 'PV' : 'BV', 'value', 8, '', num)] : [h('span', {style:'flex:1 1 240px'}, locked ? `${ids.length === 1 ? unitById(ids[0]).name : ids.length + ' units'} selected. Change status and details in ${app}.` : `${ids.length} units selected`)]), locked ? '' : st,
+    h('button', {type:'button', className:'btn danger', onclick(){ commit(() => {
+      // Remember which linked units were left out, so the next update doesn't bring them back
+      const L = doc.sides[orgSide].link, out = takeUnits(orgSide, new Set(ids)); if (L) L.left.push(...out.filter(u => u.linked && !u.gone).map(u => u.name));
+    }); picked.clear(); refreshForce(); flash(`${plural(ids.length, 'unit')} removed. Undo brings ${ids.length === 1 ? 'it' : 'them'} back.`); }}, 'Remove'),
     h('button', {type:'button', className:'btn', onclick(){ picked.clear(); renderForce(); }}, 'Deselect'));
 }
 $('fNew').onclick = () => { const f = newFormation(nextName(orgSide)); commit(() => { f.units = takeUnits(orgSide, picked); doc.sides[orgSide].formations.push(f); }); picked.clear(); refreshForce(); const b = $('forceBody'); b.scrollTop = b.scrollHeight; };
@@ -1079,9 +1189,9 @@ function statusOf(v){
 const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
 function fromRecord(d, app, label){           // CC Mercs and Chaos Campaign share one force layout
   const as = d.gameMode === 'alpha', roster = Array.isArray(d.pilotRoster) ? d.pilotRoster : [];
-  const groups = list((d.forceData || {}).formations).map(f => ({name:String(f.label || ''), units:list(f.rows).map(r => {
+  const groups = list((d.forceData || {}).formations).map((f, fi) => ({name:String(f.label || ''), units:list(f.rows).map((r, ri) => {
     const p = r.pilotIdx !== '' && r.pilotIdx != null ? roster[r.pilotIdx] || {} : {};
-    return cleanUnit({name:r.unit, pilot:r.pilot || p.name, skill:r.gp || p.skill, size:as ? r.sz || r.tons : r.tons, value:r.bv, scale:as ? 'as' : 'bt', status:statusOf(r.unitStatus)});
+    return cleanUnit({name:r.unit, pilot:r.pilot || p.name, skill:r.gp || p.skill, size:as ? r.sz || r.tons : r.tons, value:r.bv, scale:as ? 'as' : 'bt', status:statusOf(r.unitStatus), ref:`${f.label || fi}#${ri}`});
   }).filter(Boolean)})).filter(g => g.units.length);
   return {app, name:String(label || d.unitName || d.campaignName || (d.forceData || {}).name || 'Current force'), groups, loose:[]};
 }
@@ -1094,16 +1204,18 @@ function fromAces(d, label){
 }
 // The open force is newer than its saved profile, so that profile is skipped
 function bundle(current, profiles, activeId, make){
-  const open = list(profiles).find(p => p.id === activeId);
-  return [...(current ? [make(current, open && open.profileName)] : []), ...list(profiles).filter(p => p.data && !(current && p.id === activeId)).map(p => make(p.data, p.profileName))];
+  const open = list(profiles).find(p => p.id === activeId), tag = (x, id) => ({...x, profile:String(id || '')});
+  return [...(current ? [tag(make(current, open && open.profileName), open && open.id)] : []), ...list(profiles).filter(p => p.data && !(current && p.id === activeId)).map(p => tag(make(p.data, p.profileName), p.id))];
 }
 const mercs = (d, l) => fromRecord(d, 'CC Mercs', l), chaos = (d, l) => fromRecord(d, 'Chaos Campaign', l);
 const sizeOf = x => x.loose.length + x.groups.reduce((n, g) => n + g.units.length, 0);
+const readKey = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const readJson = k => { try { return JSON.parse(readKey(k)); } catch(e){ return null; } };
+const MAKE = {'CC Mercs':mercs, 'Chaos Campaign':chaos};
+const trackerForces = app => { const T = TRACKERS[app]; try { return bundle(readJson(T.data), readJson(T.saved), readKey(T.open), MAKE[app]); } catch(e){ return []; } };
 function browserForces(){
-  const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } };
-  const id = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
-  return [[get('btMercContract'), get('btMercUnitProfiles'), id('btMercActiveUnit'), mercs], [get('btChaosCampaign'), get('btChaosUnitProfiles'), id('btChaosActiveUnit'), chaos], [get('btAcesData'), get('btAcesForces'), id('btAcesActiveForce'), fromAces]]
-    .flatMap(a => { try { return bundle(...a); } catch(e){ return []; } }).filter(sizeOf);
+  let aces = []; try { aces = bundle(readJson('btAcesData'), readJson('btAcesForces'), readKey('btAcesActiveForce'), fromAces); } catch(e){}
+  return [...Object.keys(TRACKERS).flatMap(trackerForces), ...aces].filter(sizeOf).map(x => ({...x, live:true}));
 }
 function fileForces(text, name){
   if (/^\s*[{[]/.test(text)){
@@ -1172,34 +1284,154 @@ function renderImportPreview(x){
     h('div', {className:'foot'}, h('button', {type:'button', className:'btn', onclick(){ renderImportList(''); }}, 'Back'),
       has ? [act('Replace force', x => importForce(x, true)), act('Add all', x => importForce(x, false)), act('Update', updateForce, true)] : act('Import', x => importForce(x, false), true)));
 }
+const linkTo = (x, old) => ({app:x.app, profile:x.profile || '', name:x.name.slice(0, 80), device:x.live ? deviceId() : old && old.app === x.app && old.profile === (x.profile || '') ? old.device : '', left:old && old.app === x.app && old.profile === (x.profile || '') ? old.left : []});
 function importForce(x, replace){
+  let linked = false, had = false;
   commit(() => {
-    const S = doc.sides[orgSide]; if (replace){ S.formations = []; S.reserve = []; }
-    x.groups.forEach(g => S.formations.push(newFormation(g.name.slice(0, 60) || nextName(orgSide), g.units.map(cleanUnit)))); S.reserve.push(...x.loose.map(cleanUnit));
+    const S = doc.sides[orgSide]; if (replace){ S.formations = []; S.reserve = []; S.link = null; }
+    had = !!S.link; linked = !had && Object.hasOwn(TRACKERS, x.app);
+    const take = u => ({...cleanUnit(u), linked});
+    if (linked) S.link = linkTo(x);
+    x.groups.forEach(g => S.formations.push(newFormation(g.name.slice(0, 60) || nextName(orgSide), g.units.map(take)))); S.reserve.push(...x.loose.map(take));
   });
-  return `${plural(sizeOf(x), 'unit')} imported from ${x.app}. Undo takes ${sizeOf(x) === 1 ? 'it' : 'them'} out again.`;
+  syncLinks();
+  return `${plural(sizeOf(x), 'unit')} imported from ${x.app}.` + (linked ? ' Their status follows the tracker.' : had && Object.hasOwn(TRACKERS, x.app) ? ' This side already follows another force, so these units are edited here.' : '');
 }
-function updateForce(x){
-  const src = [...x.groups.flatMap(g => g.units), ...x.loose], left = new Set(allUnits(orgSide).map(u => u.id)); let fresh = 0;
-  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-  commit(() => {
-    const match = new Map();
-    // Exact unit and pilot pairs first, so two of the same 'Mech don't swap places; then by unit name alone
-    for (const strict of [true, false]) for (const n of src){
+// Bring units already here up to date from a source. Units are paired by name, using the tracker row and pilot to tell twins apart.
+function reconcile(s, x, pool, linked){
+  const src = [...x.groups.flatMap(g => g.units), ...x.loose], left = new Set(pool.map(u => u.id)), match = new Map(), S = doc.sides[s];
+  const eq = (a, b) => a.toLowerCase() === b.toLowerCase();
+  for (const test of [(u, n) => eq(u.pilot, n.pilot) && u.ref === n.ref, (u, n) => u.ref && u.ref === n.ref, (u, n) => eq(u.pilot, n.pilot), () => true])
+    for (const n of src){
       if (match.has(n)) continue;
-      const u = allUnits(orgSide).find(u => left.has(u.id) && same(u.name, n.name) && (!strict || same(u.pilot, n.pilot)));
+      const u = pool.find(u => left.has(u.id) && eq(u.name, n.name) && test(u, n));
       if (u){ match.set(n, u); left.delete(u.id); }
     }
+  const out = {matched:match.size, src, left:pool.filter(u => left.has(u.id)), apply(){
+    const skip = S.link ? [...S.link.left] : [], kept = []; let fresh = 0;
     for (const n of src){
-      const u = match.get(n);
-      if (!u){ doc.sides[orgSide].reserve.push(cleanUnit(n)); fresh++; continue; }
-      const {id, ...rest} = n; 
-      // Aces doesn't record damage, so its units keep the status set here
-      if (x.app === 'Aces') delete rest.status;
-      Object.assign(u, rest);
+      const u = match.get(n), {id, ...rest} = n;
+      if (!u){
+        const i = skip.findIndex(t => eq(t, n.name));
+        if (i >= 0){ kept.push(...skip.splice(i, 1)); continue; }
+        S.reserve.push({...cleanUnit(n), linked}); fresh++; note('status', `${n.name} joins ${sideName(s)} from ${x.app}.`); continue;
+      }
+      if (x.app === 'Aces') delete rest.status;   // Aces doesn't record damage, so keep the status set here
+      else if (u.status !== rest.status) note('status', `${u.name} (${sideName(s)}): ${STATUS[u.status]} to ${STATUS[rest.status]}.`);
+      Object.assign(u, rest, {linked, gone:false});
     }
+    if (S.link) S.link.left = kept;
+    return fresh;
+  }};
+  return out;
+}
+function updateForce(x){
+  const s = orgSide, track = Object.hasOwn(TRACKERS, x.app); let msg = '';
+  commit(() => {
+    const S = doc.sides[s], r = reconcile(s, x, track ? allUnits(s) : allUnits(s).filter(u => !u.linked), track);
+    if (track) S.link = linkTo(x, S.link);
+    const fresh = r.apply(), gone = r.left.filter(u => u.linked), rest = r.left.length - gone.length;
+    gone.forEach(u => { u.gone = true; });
+    msg = `${plural(r.matched, 'unit')} updated, ${fresh} added.` + (rest ? ` ${plural(rest, 'unit')} not in ${x.name} ${rest === 1 ? 'was' : 'were'} left alone.` : '');
   });
-  return `${plural(src.length - fresh, 'unit')} updated, ${fresh} added.` + (left.size ? ` ${plural(left.size, 'unit')} not in ${x.name} ${left.size === 1 ? 'was' : 'were'} left alone.` : '');
+  syncLinks(); return msg;
+}
+
+// ─────────────────────────────────────────
+// LIVE STATUS — follow CC Mercs or Chaos Campaign. This only ever reads their data.
+// ─────────────────────────────────────────
+const linkState = {blue:'', red:''};
+function deviceId(){
+  let d = readKey('btMapCampaignDevice');
+  if (!d){ d = uid() + uid(); try { localStorage.setItem('btMapCampaignDevice', d); } catch(e){} }
+  return d;
+}
+function syncLinks(){
+  const before = JSON.stringify(doc);
+  for (const s of SIDES){
+    const S = doc.sides[s], L = S.link; linkState[s] = ''; if (!L) continue;
+    // A campaign file can travel to another player, whose own tracker must not be mistaken for this one
+    if (!L.device || L.device !== readKey('btMapCampaignDevice')){ linkState[s] = 'Not live on this device. Import a newer export and choose Update to refresh it.'; continue; }
+    const forces = trackerForces(L.app), saved = L.profile && forces.find(x => x.profile === L.profile);
+    const x = saved || (!L.profile && forces[0]), pool = allUnits(s).filter(u => u.linked);
+    if (!x){ linkState[s] = `${L.name} was not found there, so this is its last known status.`; continue; }
+    const r = reconcile(s, x, pool, true);
+    // If little or nothing matches, a different force is open there, so leave this one alone
+    if (pool.length && (L.profile ? !r.matched : r.matched * 2 < pool.length)){ linkState[s] = `The force there no longer matches, so this is its last known status.`; continue; }
+    if (!L.profile && x.profile) L.profile = x.profile;
+    L.name = x.name.slice(0, 80); r.apply(); r.left.forEach(u => { u.gone = true; });
+  }
+  const changed = before !== JSON.stringify(doc); if (changed) save();
+  return changed;
+}
+let syncTimer;
+function syncSoon(){
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    // Don't redraw underneath someone who is typing or dragging
+    const a = document.activeElement; if (drag || a && a.matches('input:not([type=checkbox]),textarea')) return syncSoon();
+    const was = JSON.stringify(linkState);
+    if (syncLinks() || was !== JSON.stringify(linkState)){ refreshAll(); if ($('force').open) renderForce(); say('Force status updated from the tracker.'); }
+  }, 350);
+}
+addEventListener('storage', e => {
+  if (e.key === null || Object.values(TRACKERS).some(T => [T.data, T.saved, T.open].includes(e.key))) syncSoon();
+  if (e.key === STORE) say('This campaign was changed in another tab. Reload this page before making changes here.', true);
+});
+addEventListener('focus', syncSoon);
+
+// ─────────────────────────────────────────
+// TURNS, BATTLES, LOG
+// ─────────────────────────────────────────
+function renderTurn(){
+  const T = doc.turn, ph = doc.phases, next = T.n && ph[T.phase + 1];
+  $('turnLbl').textContent = T.n ? `Turn ${T.n}${ph.length ? ', ' + ph[T.phase] : ''}` : 'Setting up';
+  $('turnBtn').textContent = !T.n ? 'Start turn 1' : next ? `Go to ${next}` : `End turn ${T.n}`;
+  const c = clashes();
+  $('contacts').replaceChildren(...(c.length ? [h('span', {}, 'Contact'), ...c.map(k => h('button', {type:'button', className:'btn contact num', title:'Both sides have formations here', onclick(){ select(k, true); }}, k))] : []));
+}
+$('turnBtn').onclick = () => {
+  placing = null;
+  commit(() => {
+    const T = doc.turn;
+    if (T.n && T.phase < doc.phases.length - 1) return void T.phase++;
+    T.n++; T.phase = 0; formations().forEach(({f}) => { f.moved = false; });
+  });
+  refreshAll(); say($('turnLbl').textContent + '.');
+};
+function renderLog(){
+  const by = new Map(); doc.log.forEach(x => { if (!by.has(x.turn)) by.set(x.turn, []); by.get(x.turn).push(x); });
+  $('logList').replaceChildren(...(doc.log.length ? [...by].sort((a, b) => b[0] - a[0]).flatMap(([n, xs]) => [h('h3', {}, n ? 'Turn ' + n : 'Setting up'),
+    h('ul', {}, xs.map(x => h('li', {className:x.kind === 'battle' ? 'battle' : ''}, x.phase && h('span', {className:'ph'}, x.phase + ': '), x.text)))]) : [h('p', {style:'color:var(--text-dim)'}, 'Moves, battles, control and scores are recorded here once turn 1 starts.')]));
+}
+$('logBtn').onclick = () => { renderLog(); $('logNote').value = ''; $('log').showModal(); };
+$('logAdd').onclick = () => { const t = $('logNote').value.trim(); if (!t) return $('logNote').focus(); commit(() => note('note', t)); $('logNote').value = ''; renderLog(); };
+$('logClose').onclick = () => $('log').close();
+
+function openBattle(k){
+  const here = formations().filter(x => x.f.hex === k && canSeeFormation(x)), hx = doc.map.hexes[k] || {}, t = TERRAIN[hx.t];
+  $('batH').textContent = `Battle in ${k}${t ? ', ' + t.name : ''}`;
+  const boxes = {}, res = h('select', {}, [['', 'Choose a result'], ['blue', `${sideName('blue')} won`], ['red', `${sideName('red')} won`], ['draw', 'Draw']].map(([v, n]) => h('option', {value:v}, n)));
+  const held = h('select', {}, [['', 'Nobody'], ...SIDES.map(s => [s, sideName(s)])].map(([v, n]) => h('option', {value:v, selected:v === (hx.held || '')}, n)));
+  let touched = false; held.onchange = () => { touched = true; };
+  res.onchange = () => { err.textContent = ''; if (!touched && SIDES.includes(res.value)) held.value = res.value; };
+  const notes = h('textarea', {maxLength:800}), err = h('p', {className:'err', role:'alert'});
+  const apps = [...new Set(SIDES.map(s => doc.sides[s].link).filter(Boolean).map(L => L.app))];
+  $('batBody').replaceChildren(
+    ...SIDES.map(s => h('fieldset', {className:`pickf side-${s}`}, h('legend', {}, sideName(s)), here.filter(x => x.s === s).map(x => { const c = h('input', {type:'checkbox', checked:true}); (boxes[s] ||= []).push([c, x]); return h('label', {className:'check'}, c, `${x.f.name || 'Unnamed formation'}, ${unitsText(x.f.units)}`); }))),
+    h('div', {className:'two'}, field('Result', res), field('Who controls the hex now', held)), field('Notes', notes),
+    h('p', {className:'src'}, (apps.length ? `Record damage in ${apps.join(' and ')} for linked forces, and the map will pick it up. ` : 'Set damage under Organize force. ') + 'Move any retreating formations on the map afterwards.'), err,
+    h('div', {className:'foot'}, h('button', {type:'button', className:'btn', onclick(){ $('battle').close(); }}, 'Cancel'), h('button', {type:'button', className:'btn', 'aria-pressed':'true', onclick(){
+      const names = s => (boxes[s] || []).filter(([c]) => c.checked).map(([, x]) => x.f.name || 'Unnamed formation');
+      if (!SIDES.every(s => names(s).length)){ err.textContent = 'Choose at least one formation from each side.'; return; }
+      if (!res.value){ err.textContent = 'Choose a result.'; res.focus(); return; }
+      commit(() => {
+        note('battle', `Battle in ${k}${t ? ` (${t.name})` : ''}: ${names('blue').join(', ')} against ${names('red').join(', ')}. ${res.value === 'draw' ? 'Draw.' : sideName(res.value) + ' won.'}${notes.value.trim() ? '\n' + notes.value.trim() : ''}`);
+        setHeld(k, held.value);
+      });
+      $('battle').close(); paintHex(k); refreshAll(); say(`Battle in ${k} recorded in the campaign log.`);
+    }}, 'Record battle')));
+  $('battle').showModal();
 }
 
 function sample(){
@@ -1219,6 +1451,7 @@ function sample(){
     newSite('obj','blue','1103',{name:'Ridge relay', points:2, notes:'Capture the relay station.'}),
     newSite('obj','red','0311',{name:'Crystal field', points:2, notes:'Survey the site.'}),
     newSite('obj','red','0306',{name:'Sabotage the works', points:1, vis:'side', notes:'Win a battle here. Blue cannot see this objective.'})];
+  d.phases = ['Movement', 'Combat'];
   const u = (name, pilot, size, value, skill = '4/5', status = '') => cleanUnit({name, pilot, size, value, skill, status});
   const put = (s, name, hex, units) => d.sides[s].formations.push({...newFormation(name, units), hex});
   put('blue', 'Command Lance', '0404', [u('Marauder MAD-3R','Sample pilot A',75,1363), u('Griffin GRF-1N','Sample pilot B',55,1272), u('Wolverine WVR-6R','Sample pilot C',55,1101)]);
@@ -1233,9 +1466,9 @@ function sample(){
 function renderAll(){
   document.body.classList.toggle('scan', prefs.scan);
   $('cname').textContent = doc.name; document.title = doc.name + ' | Map Campaign';
-  syncTools(); buildHexes(); renderSites(); renderSel(); renderKey(); SIDES.forEach(renderSide); renderDetails(); renderHover();
+  syncTools(); renderTurn(); buildHexes(); renderSites(); renderSel(); renderKey(); SIDES.forEach(renderSide); renderDetails(); renderHover();
 }
-renderAll(); fit();
+syncLinks(); renderAll(); fit();
 if (loadError) say(loadError, true);
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http'))
