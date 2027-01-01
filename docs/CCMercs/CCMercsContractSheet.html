@@ -357,6 +357,13 @@
     font-size: 12px; letter-spacing: 1px; color: var(--text-dim);
     font-weight: 600;
   }
+  .salvage-grid { display: grid; grid-template-columns: 2fr 1fr 120px 60px 85px; gap: 8px; }
+  @media (max-width: 600px) {
+    /* Unit name gets its own line so the other columns fit */
+    .salvage-grid { grid-template-columns: minmax(0,1fr) 105px 40px 66px; gap: 6px; }
+    .salvage-grid > :first-child { grid-column: 1 / -1; }
+    .salvage-grid-head > div { font-size: 10px !important; letter-spacing: 0.5px !important; }
+  }
   input[type=checkbox] { display: none; }
   .checkmark {
     width: 20px; height: 20px; border: 2px solid var(--border);
@@ -1107,11 +1114,12 @@
 
   <div class="panel panel-gold">
     <div class="ref-title">&#9876; Salvage Value <span id="salvage-calc-bv-label" style="color:var(--text-dim);font-size:11px">(BV ÷ 2)</span></div>
-    <div style="display:grid;grid-template-columns:2fr 1fr 120px 60px;gap:8px;margin-bottom:6px">
+    <div class="salvage-grid salvage-grid-head" style="margin-bottom:6px">
       <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);font-weight:600">Unit / Description</div>
       <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);font-weight:600;text-align:right" id="salvage-bv-col-header">BV</div>
       <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);font-weight:600;text-align:right">Salvage SP</div>
       <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);font-weight:600;text-align:center">Claim</div>
+      <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);font-weight:600;text-align:center">Scrapyard</div>
     </div>
     <div id="salvage-rows"></div>
     <button class="btn btn-sm" onclick="addSalvageRow()" style="margin-top:8px">+ Add Unit</button>
@@ -1131,6 +1139,10 @@
     <div style="display:flex;flex-direction:column;gap:2px">
       <span style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim)">Your Share</span>
       <span style="font-family:'Share Tech Mono',monospace;font-size:22px;font-weight:700;color:var(--green-bright)" id="salvage-net-total">0 SP</span>
+    </div>
+    <div id="salvage-scrapyard-block" style="display:none;flex-direction:column;gap:2px">
+      <span style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim)">Scrapyard Cost</span>
+      <span style="font-family:'Share Tech Mono',monospace;font-size:22px;font-weight:700;color:var(--red)" id="salvage-scrapyard-total">0 SP</span>
     </div>
     <div style="margin-left:auto">
       <button class="btn btn-sm" onclick="sendSalvageToLedger()">&#8594; Send to Ledger</button>
@@ -3376,10 +3388,11 @@ function renderSalvageRows() {
   cont.innerHTML = datalistHtml + data.salvageRows.map((r,i) => {
     const bv = +r.bv || 0;
     const salvageVal = classic ? bv / 2 : bv * 20;
-    const claimed = !!r.claim && !exchangeSalvage;
-    const spColor = claimed ? 'var(--text-dim)' : 'var(--green-bright)';
+    const scrapyard = !!r.scrapyard;
+    const claimed = !!r.claim && !exchangeSalvage && !scrapyard;
+    const spColor = scrapyard ? 'var(--red)' : claimed ? 'var(--text-dim)' : 'var(--green-bright)';
     const rowOpacity = claimed ? 'opacity:0.55;' : '';
-    return `<div style="display:grid;grid-template-columns:2fr 1fr 120px 60px;gap:8px;align-items:center;margin-bottom:6px;${rowOpacity}">
+    return `<div class="salvage-grid" style="align-items:center;margin-bottom:6px;${rowOpacity}">
       <input type="text" list="${datalistId}" value="${esc(r.unit)}" placeholder="Unit name or custom"
         onchange="selectSalvageUnit(${i},this.value)">
       <input type="number" value="${r.bv||''}" placeholder="${bvLabel}" style="text-align:right"
@@ -3389,8 +3402,8 @@ function renderSalvageRows() {
         <button class="btn btn-sm btn-danger" onclick="removeSalvageRow(${i})">✕</button>
       </div>
       <div style="display:flex;align-items:center;justify-content:center">
-        ${exchangeSalvage
-          ? `<span title="Claiming disabled — Exchange Salvage is active" style="width:20px;height:20px;border:2px solid var(--border);background:transparent;display:flex;align-items:center;justify-content:center;opacity:0.3;cursor:not-allowed"></span>`
+        ${exchangeSalvage || scrapyard
+          ? `<span title="${scrapyard ? 'Claiming not needed — scrapyard units are bought outright' : 'Claiming disabled — Exchange Salvage is active'}" style="width:20px;height:20px;border:2px solid var(--border);background:transparent;display:flex;align-items:center;justify-content:center;opacity:0.3;cursor:not-allowed"></span>`
           : `<label style="cursor:pointer;display:flex;align-items:center;justify-content:center;width:100%;height:100%;margin:0" title="Claim unit (deduct from Your Share)">
           <input type="checkbox" ${claimed?'checked':''} onchange="toggleSalvageClaim(${i},this.checked)" style="display:none">
           <span style="width:20px;height:20px;border:2px solid ${claimed?'var(--gold)':'var(--border)'};background:${claimed?'var(--gold)':'transparent'};display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0">
@@ -3398,6 +3411,12 @@ function renderSalvageRows() {
           </span>
         </label>`}
       </div>
+      <label style="cursor:pointer;display:flex;align-items:center;justify-content:center;margin:0" title="Bought from the scrapyard: you pay the full salvage value, and the contract's salvage terms don't apply">
+        <input type="checkbox" ${scrapyard?'checked':''} onchange="updateSalvageRow(${i},'scrapyard',this.checked)" style="display:none">
+        <span style="width:20px;height:20px;border:2px solid ${scrapyard?'var(--gold)':'var(--border)'};background:${scrapyard?'var(--gold)':'transparent'};display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0">
+          ${scrapyard?'<span style="color:#000;font-size:13px;font-weight:700;line-height:1">✓</span>':''}
+        </span>
+      </label>
     </div>`;
   }).join('');
   updateSalvageTotals();
@@ -3411,10 +3430,12 @@ function toggleSalvageClaim(i, checked) {
 function updateSalvageTotals() {
   let rawTotal = 0;
   let claimedTotal = 0;
+  let scrapyardTotal = 0;
   const classic = (data.gameMode || 'classic') === 'classic';
   const exchangeSalvage = !!data.exchangeSalvage;
   (data.salvageRows||[]).forEach(r => {
     const val = classic ? (+r.bv||0) / 2 : (+r.bv||0) * 20;
+    if (r.scrapyard) { scrapyardTotal += val; return; } // exempt from contract salvage terms
     rawTotal += val;
     if (!exchangeSalvage && r.claim) claimedTotal += val;
   });
@@ -3427,6 +3448,10 @@ function updateSalvageTotals() {
   const grand = document.getElementById('salvage-grand-total');
   const pctDisplay = document.getElementById('salvage-pct-display');
   const netEl = document.getElementById('salvage-net-total');
+  const scrapBlock = document.getElementById('salvage-scrapyard-block');
+  const scrapEl = document.getElementById('salvage-scrapyard-total');
+  if (scrapBlock) scrapBlock.style.display = (data.salvageRows||[]).some(r => r.scrapyard) ? 'flex' : 'none';
+  if (scrapEl) scrapEl.textContent = `${fmt(Math.round(scrapyardTotal))} SP`;
 
   if (el) el.textContent = `${fmt(Math.round(rawTotal))} SP`;
   if (grand) { grand.textContent = `${fmt(Math.round(rawTotal))} SP`; grand.style.color = rawTotal ? 'var(--gold)' : 'var(--text-dim)'; }
@@ -3439,25 +3464,32 @@ function updateSalvageTotals() {
 }
 
 function sendSalvageToLedger() {
-  let rawTotal = 0, claimedTotal = 0;
+  let rawTotal = 0, claimedTotal = 0, scrapyardTotal = 0;
   const classic = (data.gameMode || 'classic') === 'classic';
   const exchangeSalvage = !!data.exchangeSalvage;
   (data.salvageRows||[]).forEach(r => {
     const val = classic ? (+r.bv||0) / 2 : (+r.bv||0) * 20;
+    if (r.scrapyard) { scrapyardTotal += val; return; } // exempt from contract salvage terms
     rawTotal += val;
     if (!exchangeSalvage && r.claim) claimedTotal += val;
   });
   const pct = Math.min(100, Math.max(0, +data.salvagePct || 0));
   const netTotal = rawTotal * (pct / 100) - claimedTotal;
-  const hasClaimed = (data.salvageRows||[]).some(r => r.claim && r.unit && r.unit.trim());
-  if (netTotal === 0 && !hasClaimed) {
+  const contractRows = (data.salvageRows||[]).filter(r => !r.scrapyard);
+  const scrapyardRows = (data.salvageRows||[]).filter(r => r.scrapyard);
+  if (scrapyardRows.some(r => r.unit && r.unit.trim() && !(+r.bv > 0))) {
+    toast(`Enter a ${classic ? 'BV' : 'PV'} for each scrapyard unit first.`);
+    return;
+  }
+  const hasClaimed = contractRows.some(r => r.claim && r.unit && r.unit.trim());
+  if (netTotal === 0 && !hasClaimed && !scrapyardTotal) {
     toast(pct === 0 ? 'Salvage % is 0 on the Contract tab.' : 'No salvage value to send.');
     return;
   }
   const rounded = Math.round(netTotal);
   if (rounded !== 0) {
     if (isVerbose()) {
-      const units = (data.salvageRows||[]).filter(r => r.unit).map(r => r.unit).join(', ');
+      const units = contractRows.filter(r => r.unit).map(r => r.unit).join(', ');
       const prefix = units ? `Salvage (${units})` : 'Salvage';
       if (rounded >= 0) {
         data.ledger.push({month: String(getCurrentMonth()), event: prefix, cost:'', cover:'', paid: String(rounded), rep:''});
@@ -3472,14 +3504,18 @@ function sendSalvageToLedger() {
       }
     }
   } else if (hasClaimed) {
-    const claimedNames = (data.salvageRows||[]).filter(r => r.claim && r.unit).map(r => r.unit).join(', ');
+    const claimedNames = contractRows.filter(r => r.claim && r.unit).map(r => r.unit).join(', ');
     const label = claimedNames
       ? `Unit Salvaged — Fully Covered By Contract (${claimedNames})`
       : 'Unit Salvaged — Fully Covered By Contract';
     data.ledger.push({month: String(getCurrentMonth()), event: label, cost:'', cover:'', paid:'', rep:''});
   }
-  // Add claimed units to first open formation slots on Force Record
-  const claimedUnits = (data.salvageRows||[]).filter(r => r.claim && r.unit && r.unit.trim());
+  if (scrapyardTotal) {
+    const units = scrapyardRows.filter(r => r.unit).map(r => r.unit).join(', ');
+    data.ledger.push({month: String(getCurrentMonth()), event: isVerbose() && units ? `Scrapyard Purchase (${units})` : 'Scrapyard Purchase', cost: String(Math.round(scrapyardTotal)), cover:'', paid:'', rep:''});
+  }
+  // Add claimed and scrapyard units to first open formation slots on Force Record
+  const claimedUnits = (data.salvageRows||[]).filter(r => (r.claim || r.scrapyard) && r.unit && r.unit.trim());
   if (claimedUnits.length) {
     const formations = (data.forceData && data.forceData.formations) || [];
     let added = 0;
