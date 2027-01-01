@@ -978,6 +978,7 @@
           <th style="width:80px">Month</th>
           <th>Event / Description</th>
           <th style="width:140px;text-align:right">Cost (SP)</th>
+          <th style="width:140px;text-align:right">Covered (SP)</th>
           <th style="width:60px;text-align:center">Cover</th>
           <th style="width:110px;text-align:right">Paid (SP)</th>
           <th style="width:130px;text-align:right">Balance (SP)</th>
@@ -1153,7 +1154,7 @@
       <span class="balance-bar-val" id="bfl-total">0 SP</span>
     </div>
     <div style="margin-top:12px;padding:10px 14px;background:rgba(201,162,39,.06);border:1px solid var(--border);font-size:11px;color:var(--text-dim);letter-spacing:1px;line-height:1.8">
-      Compensation = unit BV/PV × Support % (Battle Support only). If Support Type is Straight, no battlefield loss compensation is paid.
+      Compensation = unit purchase cost (BV, or PV × 40 in Alpha Strike) × Support % (Battle Support only). If Support Type is Straight, no battlefield loss compensation is paid.
     </div>
   </div>
   <div style="padding:14px 20px;border:2px solid var(--border-gold);background:rgba(201,162,39,.06);display:flex;align-items:center;justify-content:space-between;margin-bottom:28px">
@@ -1704,7 +1705,7 @@
 
   <div class="section-title" style="margin-top:4px">Battlefield Loss Compensation</div>
   <div class="ref-card" style="margin-bottom:16px">
-    <div class="ref-row"><span>Battle Support only</span><span class="ref-cost">Unit BV/PV × Support %</span></div>
+    <div class="ref-row"><span>Battle Support only</span><span class="ref-cost">Unit purchase cost (BV or PV × 40) × Support %</span></div>
     <div class="ref-row"><span>Straight Support</span><span class="ref-cost">Not applicable</span></div>
   </div>
 
@@ -1893,7 +1894,7 @@
     <div class="field">
       <label>Gist ID <span style="font-size:9px;color:var(--text-dim);letter-spacing:1px">(auto-filled after first save)</span></label>
       <input type="text" id="gist-id" placeholder="(will be created automatically)"
-        oninput="localStorage.setItem('btGistId', this.value.trim())">
+        oninput="localStorage.setItem('btGistId', cleanGistId(this.value))">
     </div>
   </div>
   <div class="btn-row">
@@ -2152,8 +2153,9 @@ function _makeLegacyCard(p, i) {
   // Parse old skill string like "4/5" → spGun/spPil
   // Old `skill` field stored as "G/P" display value, not raw SP
   // Map displayed skill level to the base SP thresholds
-  const GUN_SKILL_SP = {'4':0,'3':100,'2':300,'1':700,'0':1700};
-  const PIL_SKILL_SP = {'5':0,'4':25,'3':75,'2':175,'1':375,'0':875};
+  // (must match PC_GUN_TABLE / PC_PIL_TABLE, or migrated pilots lose skill levels)
+  const GUN_SKILL_SP = {'4':0,'3':300,'2':700,'1':1200,'0':2200};
+  const PIL_SKILL_SP = {'5':0,'4':100,'3':200,'2':700,'1':1200,'0':1200};
   let spGun = 0, spPil = 0;
   if (p.skill && p.skill.includes('/')) {
     const parts = p.skill.split('/');
@@ -2259,9 +2261,25 @@ function loadData() {
   renderAll();
 }
 
+// Save to browser storage; if that fails (usually because storage is full), say so once rather than losing work silently
+let _storageWarned = false;
+function storeItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    _storageWarned = false;
+  } catch (err) {
+    console.error('Save failed:', err);
+    if (!_storageWarned) {
+      _storageWarned = true;
+      alert('Your latest changes could not be saved - this browser\'s storage is full or blocked.\n\nExport your data from the Settings tab now, then delete old profiles or portraits to free up space.');
+    }
+  }
+}
+function persist() { storeItem('btMercContract', JSON.stringify(data)); }
+
 function save() {
   collectFormValues();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   recalc();
 }
 
@@ -2313,12 +2331,16 @@ function importData(input) {
   reader.onload = e => {
     try {
       const parsed = JSON.parse(e.target.result);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.activeData || parsed.sortieLogs || 'campaignStartWP' in parsed) {
+        toast('Import failed — that file is not from the Mercenaries companion.');
+        return;
+      }
       // Support both bundle format and legacy single-force format
       if (parsed && parsed.activeContract !== undefined) {
         // Bundle format — restore all forces
         data = {...data, ...parsed.activeContract};
         migrateLegacyData();
-        localStorage.setItem('btMercContract', JSON.stringify(data));
+        persist();
         if (Array.isArray(parsed.unitProfiles)) saveUnitProfiles(parsed.unitProfiles);
         if (parsed.activeUnitId !== undefined) setActiveUnitId(parsed.activeUnitId || null);
         const forceCount = (parsed.unitProfiles || []).length;
@@ -2330,7 +2352,7 @@ function importData(input) {
         // Legacy single-force format
         data = {...data, ...parsed};
         migrateLegacyData();
-        localStorage.setItem('btMercContract', JSON.stringify(data));
+        persist();
         renderAll(); toast('Data imported!');
       }
     } catch { toast('Import failed — invalid file.'); }
@@ -2353,6 +2375,7 @@ function clearAll() {
       formations:[{label:'Formation 1', rows: Array(4).fill(null).map(()=>({unit:'',pilot:'',tons:'',sz:'',bv:'',gp:'',adv:'',spa:''}))}]
     }
   };
+  migrateLegacyData(); // fills in every other list with an empty one
   renderAll();
   renderUnitsPage();
   updateActiveUnitLabel();
@@ -2859,7 +2882,8 @@ function payTravel() {
     month: String(getCurrentMonth()),
     event: 'Travel' + dropShipNote,
     cost:  String(reducedGross),
-    cover: travelCovered ? String(travelCovered) : '',
+    // The balance adds Covered and Paid together, so the excess must only be counted once
+    cover: travelCovered ? String(Math.min(travelCovered, reducedGross)) : '',
     paid:  overage ? String(overage) : '',
     rep:   ''
   });
@@ -3146,6 +3170,14 @@ function renderOmniRows() {
 // ─────────────────────────────────────────
 // FORCE UNIT HELPERS
 // ─────────────────────────────────────────
+// Every formation row holding a unit of this name; a force can field several of the same unit
+function rowsNamed(name) {
+  const key = (name || '').trim();
+  if (!key) return [];
+  return ((data.forceData||{}).formations||[]).flatMap(f => f.rows||[]).filter(r => (r.unit||'').trim() === key);
+}
+function isOperational(row) { return !row.unitStatus || row.unitStatus === 'operational'; }
+
 function getForceUnits() {
   const units = [];
   const seen = new Set();
@@ -3154,6 +3186,11 @@ function getForceUnits() {
       if (r.unit && r.unit.trim() && !seen.has(r.unit.trim())) {
         seen.add(r.unit.trim());
         units.push({unit: r.unit.trim(), tons: r.tons||'', bv: r.bv||'', unitStatus: r.unitStatus||'', omni: !!r.omni, techBase: r.techBase||'', unitType: r.unitType||''});
+      } else if (r.unit && r.unit.trim()) {
+        // Same unit again: let a damaged or Omni one show through
+        const u = units.find(x => x.unit === r.unit.trim());
+        if (r.omni) u.omni = true;
+        if (STATUS_TO_REPAIR[r.unitStatus] && !STATUS_TO_REPAIR[u.unitStatus]) u.unitStatus = r.unitStatus;
       }
     });
   });
@@ -3169,13 +3206,20 @@ const STATUS_TO_REPAIR = {
 };
 
 function selectRepairUnit(i, unitName) {
-  const forceUnits = getForceUnits();
-  const match = forceUnits.find(u => u.unit === unitName);
+  const rows = rowsNamed(unitName);
+  // Skip damage that another repair row for the same unit name already covers
+  const claimed = new Set();
+  data.repairRows.forEach((rr, j) => {
+    if (j === i || rr.unit !== unitName) return;
+    const m = rows.find(x => !claimed.has(x) && x.unitStatus === rr.type);
+    if (m) claimed.add(m);
+  });
+  const match = rows.find(x => !claimed.has(x) && STATUS_TO_REPAIR[x.unitStatus]) || rows[0];
   data.repairRows[i].unit = unitName;
   if (match) {
-    if (match.tons)     data.repairRows[i].tons     = match.tons;
-    if (match.techBase) data.repairRows[i].techBase  = match.techBase;
-    if (match.unitType) data.repairRows[i].unitType  = match.unitType;
+    if (match.tons) data.repairRows[i].tons = match.tons;
+    data.repairRows[i].techBase = match.techBase || '';
+    data.repairRows[i].unitType = match.unitType || '';
     const mappedType = STATUS_TO_REPAIR[match.unitStatus];
     if (mappedType) data.repairRows[i].type = mappedType;
   }
@@ -3201,6 +3245,13 @@ function getAssetTypes() {
   ];
 }
 const ASSET_MULT = {'buy':1,'buy_pv':40,'sell':0.5,'sell_pv':20};
+function isSellType(type) { return type === 'sell' || type === 'sell_pv'; }
+// SP value of an asset row, including "+ Additional Half" (half the full purchase price)
+function assetValue(r) {
+  const bv = +r.bv || 0;
+  const half = r.modifier === 'half' ? bv * (/_pv$/.test(r.type) ? 20 : 0.5) : 0;
+  return bv * (ASSET_MULT[r.type] || 1) + half;
+}
 
 function addAssetRow() {
   const types = getAssetTypes();
@@ -3212,11 +3263,12 @@ function updateAssetRow(i, field, val) { data.assetRows[i][field]=val; renderAss
 
 function selectAssetUnit(i, val) {
   data.assetRows[i].unit = val;
-  const match = getForceUnits().find(u => u.unit === val);
+  const isSell = isSellType(data.assetRows[i].type);
+  const named  = rowsNamed(val);
+  const match  = (isSell && named.find(isOperational)) || named[0];
   if (match && match.bv) data.assetRows[i].bv = match.bv;
   // Warn if trying to sell a non-Operational unit
-  const isSell = data.assetRows[i].type === 'sell' || data.assetRows[i].type === 'sell_pv';
-  if (isSell && match && match.unitStatus && match.unitStatus !== 'operational' && match.unitStatus !== '') {
+  if (isSell && match && !isOperational(match)) {
     toast(`Cannot sell ${val} — status is ${match.unitStatus.replace('struct','Structure/Crit')}.`);
     data.assetRows[i].unit = '';
     data.assetRows[i].bv = '';
@@ -3240,20 +3292,16 @@ function renderAssetRows() {
   const datalistId = 'asset-unit-list';
   const datalistSellId = 'asset-unit-list-sell';
   const allUnitsHtml = `<datalist id="${datalistId}">${forceUnits.map(u => `<option value="${esc(u.unit)}">`).join('')}</datalist>`;
-  const sellUnitsHtml = `<datalist id="${datalistSellId}">${forceUnits.filter(u => !u.unitStatus || u.unitStatus === 'operational').map(u => `<option value="${esc(u.unit)}">`).join('')}</datalist>`;
+  const sellUnitsHtml = `<datalist id="${datalistSellId}">${forceUnits.filter(u => rowsNamed(u.unit).some(isOperational)).map(u => `<option value="${esc(u.unit)}">`).join('')}</datalist>`;
 
   cont.innerHTML = allUnitsHtml + sellUnitsHtml + data.assetRows.map((r,i) => {
-    const mult = ASSET_MULT[r.type]||40;
-    const bv = +r.bv||0;
     const at = ASSET_TYPES.find(t=>t.key===r.type)||ASSET_TYPES[0];
-    const baseVal = bv * mult;
-    const modVal  = (r.modifier === 'half') ? bv * 0.5 : 0;
-    const val     = baseVal + modVal;
+    const val  = assetValue(r);
     const sign = at.sign;
-    const isSellRow = r.type === 'sell';
+    const isSellRow = isSellType(r.type);
     // Check if selected unit is non-Operational on a sell row
-    const matchedUnit = forceUnits.find(u => u.unit === r.unit);
-    const nonOpSell = isSellRow && matchedUnit && matchedUnit.unitStatus && matchedUnit.unitStatus !== 'operational';
+    const named = rowsNamed(r.unit);
+    const nonOpSell = isSellRow && named.length > 0 && !named.some(isOperational);
     const color = nonOpSell ? 'var(--red)' : sign > 0 ? 'var(--green-bright)' : 'var(--red)';
     const listId = isSellRow ? datalistSellId : datalistId;
     return `<div style="display:grid;grid-template-columns:2fr 1fr 160px 180px 130px;gap:8px;align-items:center;margin-bottom:6px${nonOpSell?';opacity:0.6':''}">
@@ -3675,9 +3723,10 @@ function renderSkillRows() {
   const datalistHtml = `<datalist id="skill-desc-list">${trainingOptions.map(o=>`<option value="${esc(o)}">`).join('')}</datalist>`;
 
   // Build named pilot options
-  const namedPilots = (data.pilotCards||[]).filter(p => !p.temporary && p.status !== 'KIA');
+  // (idx stays the position in pilotCards, which is what the training is applied to)
+  const namedPilots = (data.pilotCards||[]).map((p, idx) => ({ p, idx })).filter(({ p }) => !p.temporary && p.status !== 'KIA');
   const pilotOpts = `<option value="">— Select Pilot —</option>` +
-    namedPilots.map((p, idx) => {
+    namedPilots.map(({ p, idx }) => {
       const label = [p.rank, p.name, p.callsign ? `"${p.callsign}"` : ''].filter(Boolean).join(' ') || `Pilot ${idx+1}`;
       return `<option value="${idx}">${esc(label)}</option>`;
     }).join('');
@@ -3909,7 +3958,7 @@ function sendMedicalToLedger() {
       if (!pilot) return;
       const nw = Math.max(0, (+pilot.wounds||0) - 1);
       pilot.wounds = nw;
-      const pc = (data.pilotCards||[]).find(p => p.name && pilot.name && p.name.trim() === pilot.name.trim());
+      const pc = (data.pilotCards||[])[+key]; // roster and cards share the same order
       if (pc) pc.wounds = nw;
       if (nw === 0) {
         if (pilot.status === 'Wounded') pilot.status = 'Active';
@@ -3939,7 +3988,7 @@ function sendMedicalToLedger() {
       if (!pilot) return;
       const nw = Math.max(0, (+pilot.wounds||0) - troopers);
       pilot.wounds = nw;
-      const pc = (data.pilotCards||[]).find(p => p.name && pilot.name && p.name.trim() === pilot.name.trim());
+      const pc = (data.pilotCards||[])[+key]; // roster and cards share the same order
       if (pc) pc.wounds = nw;
       if (nw === 0) {
         if (pilot.status === 'Wounded') pilot.status = 'Active';
@@ -4037,7 +4086,7 @@ function renderSimTrainingRows() {
   const totalEl = document.getElementById('sim-training-total');
   if (!cont) return;
 
-  const usedIndices = data.simTrainingRows.map(r => +r.pilotIdx).filter(i => !isNaN(i) && i !== '');
+  const usedIndices = data.simTrainingRows.map(r => (r.pilotIdx === '' || r.pilotIdx == null) ? -1 : +r.pilotIdx);
   let total = 0;
 
   if (!data.simTrainingRows.length) {
@@ -4129,6 +4178,13 @@ function selectBFLUnit(i, unitName) {
   renderBFLRows(); save();
 }
 
+// Employer compensation for one lost unit: Support % of its purchase cost (BV, or PV x 40)
+function bflCompensation(r) {
+  const pct = Math.min(100, Math.max(0, +data.supportPct || 0));
+  const buyKey = (data.gameMode || 'classic') === 'classic' ? 'buy' : 'buy_pv';
+  return Math.ceil((+r.bv || 0) * ASSET_MULT[buyKey] * pct / 100);
+}
+
 function renderBFLRows() {
   if (!data.bflRows) data.bflRows = [];
   const cont    = document.getElementById('bfl-rows');
@@ -4136,7 +4192,6 @@ function renderBFLRows() {
   const grandEl = document.getElementById('bfl-grand-total');
   if (!cont) return;
 
-  const supportPct  = Math.min(100, Math.max(0, +data.supportPct || 0));
   const isBattle    = data.supportType === 'battle';
   const classic     = (data.gameMode || 'classic') === 'classic';
   const forceUnits  = getForceUnits();
@@ -4148,21 +4203,16 @@ function renderBFLRows() {
     return;
   }
 
-  const unitOpts = `<option value="">— Select Unit —</option>` +
-    forceUnits.map(u => `<option value="${esc(u.unit)}">${esc(u.unit)}</option>`).join('');
-
   let total = 0;
   cont.innerHTML = data.bflRows.map((r, i) => {
-    const bv   = +r.bv || 0;
-    const comp = isBattle ? Math.ceil(bv * (supportPct / 100)) : 0;
+    const comp = isBattle ? bflCompensation(r) : 0;
     total += comp;
     return `<div style="display:grid;grid-template-columns:2fr 1fr 160px;gap:8px;align-items:center;margin-bottom:6px">
       <select onchange="selectBFLUnit(${i},this.value)"
         style="background:var(--darker);border:1px solid var(--border);color:var(--text);padding:6px;font-family:'Share Tech Mono',monospace;font-size:12px;width:100%">
-        ${forceUnits.map(u=>`<option value="${esc(u.unit)}" ${r.unit===u.unit?'selected':''}>${esc(u.unit)}</option>`).join('')
-          || `<option value="">No Force units</option>`}
+        <option value="">${forceUnits.length ? '— Select Unit —' : 'No Force units'}</option>
+        ${forceUnits.map(u=>`<option value="${esc(u.unit)}" ${r.unit===u.unit?'selected':''}>${esc(u.unit)}</option>`).join('')}
         ${r.unit && !forceUnits.find(u=>u.unit===r.unit) ? `<option value="${esc(r.unit)}" selected>${esc(r.unit)}</option>` : ''}
-        ${!forceUnits.length && !r.unit ? `<option value="">— Select Unit —</option>` : ''}
       </select>
       <input type="number" value="${r.bv||''}" onchange="updateBFLRow(${i},'bv',this.value)" placeholder="${classic?'BV':'PV'}" style="text-align:center">
       <div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
@@ -4184,13 +4234,12 @@ function sendBFLToLedger() {
     toast('Battlefield loss compensation is only paid under Battle Support. Your current support type does not qualify.');
     return;
   }
-  const supportPct = Math.min(100, Math.max(0, +data.supportPct || 0));
   let total = 0;
-  data.bflRows.forEach(r => { total += Math.ceil((+r.bv||0) * (supportPct / 100)); });
+  data.bflRows.forEach(r => { total += bflCompensation(r); });
   if (!total) { toast('Total compensation is 0 SP — check your BV/PV values and Support %.'); return; }
   let bflEventLabel;
   if (isVerbose()) {
-    const parts = data.bflRows.map(r => r.unit ? `${r.unit} (${fmt(Math.ceil((+r.bv||0)*(supportPct/100)))} SP)` : null).filter(Boolean);
+    const parts = data.bflRows.map(r => r.unit ? `${r.unit} (${fmt(bflCompensation(r))} SP)` : null).filter(Boolean);
     bflEventLabel = parts.length ? `Battlefield Loss: ${parts.join(', ')}` : 'Battlefield Loss Compensation';
   } else {
     bflEventLabel = 'Battlefield Loss Compensation';
@@ -4322,29 +4371,26 @@ function sendPersonnelToLedger() {
   const parts = [];
   if (hireRows.length)         parts.push(`${hireRows.length} named pilot${hireRows.length>1?'s':''}`);
   if (hireNamelessRows.length) parts.push(`${hireNamelessRows.length} nameless pilot${hireNamelessRows.length>1?'s':''}`);
+  if (hireBACount)             parts.push(`${hireBACount} BA trooper${hireBACount>1?'s':''}`);
   if (skillRows.length)        parts.push('training costs');
-  toast(`Hired ${parts.join(' and ')} — added to the Pilots tab.`);
+  toast(`Added to Monthly Ledger: ${parts.join(', ')}.`);
 }
 
 function sendAssetToLedger() {
   const ASSET_TYPES_CUR = getAssetTypes();
-  const forceUnits = getForceUnits();
-
-  // Block if any sell row has a non-Operational roster unit
+  // Block if there are more sales of a roster unit than Operational ones to sell
   const badSell = (data.assetRows||[]).find(r => {
-    if (r.type !== 'sell') return false;
-    const match = forceUnits.find(u => u.unit === r.unit);
-    return match && match.unitStatus && match.unitStatus !== 'operational';
+    if (!isSellType(r.type)) return false;
+    const named = rowsNamed(r.unit);
+    const selling = data.assetRows.filter(x => isSellType(x.type) && (x.unit||'').trim() === (r.unit||'').trim()).length;
+    return named.length > 0 && selling > named.filter(isOperational).length;
   });
-  if (badSell) { toast(`Cannot sell "${badSell.unit}" — unit is not Operational.`); return; }
+  if (badSell) { toast(`Cannot sell "${badSell.unit}" — not enough Operational units of that name.`); return; }
 
   let net = 0;
   (data.assetRows||[]).forEach(r => {
-    const mult = ASSET_MULT[r.type] || 1;
     const at = ASSET_TYPES_CUR.find(t => t.key === r.type) || ASSET_TYPES_CUR[0];
-    const baseVal = at.sign * (+r.bv||0) * mult;
-    const modVal  = (r.modifier === 'half') ? (+r.bv||0) * 0.5 * at.sign : 0;
-    net += baseVal + modVal;
+    net += at.sign * assetValue(r);
   });
   if (!net) { toast('No unit purchase/sale value to send.'); return; }
 
@@ -4353,23 +4399,16 @@ function sendAssetToLedger() {
     const unitName = (r.unit || '').trim();
     if (!unitName) return;
 
-    const isSell = r.type === 'sell';
+    const isSell = isSellType(r.type);
     const isBuy  = r.type === 'buy' || r.type === 'buy_pv';
 
     if (isSell) {
-      // Remove matching unit rows from all formations
+      // Remove the one unit that was sold, not every unit of that name
+      const sold = rowsNamed(unitName).find(isOperational);
       (data.forceData.formations || []).forEach(f => {
-        for (let ri = f.rows.length - 1; ri >= 0; ri--) {
-          if ((f.rows[ri].unit || '').trim() === unitName) {
-            // Unassign pilot if assigned
-            const row = f.rows[ri];
-            if (typeof row.pilotIdx === 'number' && row.pilotIdx !== '') {
-              const p = (data.pilotRoster || [])[row.pilotIdx];
-              if (p) p.unit = '';
-            }
+        const ri = f.rows.indexOf(sold);
+        if (ri === -1) return;
             f.rows.splice(ri, 1);
-          }
-        }
         // Keep at least one blank row in a formation
         if (!f.rows.length) f.rows.push({unit:'',pilot:'',tons:'',sz:'',bv:'',gp:'',adv:'',spa:''});
       });
@@ -4427,16 +4466,26 @@ function clearSupportCosts() {
   data.salvageRows = [];
   data.omniRows = [];
   data.hireRows = [];
+  data.hireNamelessRows = [];
   data.healRows = [];
+  data.healBARows = [];
   data.skillRows = [];
+  data.simTrainingRows = [];
+  data.bflRows = [];
+  const hireBAEl = document.getElementById('hire-ba-count');
+  if (hireBAEl) hireBAEl.value = '';
   renderRepairRows();
   renderRearmRows();
   renderAssetRows();
   renderSalvageRows();
   renderOmniRows();
   renderHireRows();
+  renderHireNamelessRows();
   renderHealRows();
+  renderHealBARows();
   renderSkillRows();
+  renderSimTrainingRows();
+  renderBFLRows();
   save();
   toast('Support costs cleared.');
 }
@@ -4484,23 +4533,21 @@ function sendRepairRearmToLedger() {
   const hasRows = (data.repairRows||[]).length || (data.rearmRows||[]).length || (data.omniRows||[]).length;
   if (!hasRows) { toast('No repair/rearm costs to send.'); return; }
 
-  // Update unit roster for any omni rows with new config/BV/Role
+  // Update unit roster for any omni rows with new config/BV/Role (one unit per row)
+  const reconfigured = new Set();
   (data.omniRows||[]).forEach(r => {
     if (!r.unit) return;
     const newConfig = (r.newConfig||'').trim();
     const newBv     = r.newBv !== '' && r.newBv !== undefined ? r.newBv : null;
     const newRole   = (r.newRole||'').trim();
     if (!newConfig && newBv === null && !newRole) return;
-    (data.forceData.formations||[]).forEach(f => {
-      f.rows.forEach(row => {
-        if ((row.unit||'').trim() === r.unit.trim()) {
+    const row = rowsNamed(r.unit).find(x => x.omni && !reconfigured.has(x));
+    if (!row) return;
+    reconfigured.add(row);
           if (newConfig) row.unit = newConfig;
           if (newBv !== null) row.bv = String(newBv);
           if (newRole) row.role = newRole;
-        }
       });
-    });
-  });
 
   // Build verbose label BEFORE rows are cleared
   let eventLabel;
@@ -4515,18 +4562,12 @@ function sendRepairRearmToLedger() {
   }
 
   // Reset status to Operational for every repaired unit on the Force Record
-  const repairedUnitNames = new Set(
-    (data.repairRows||[]).map(r => (r.unit||'').trim()).filter(Boolean)
-  );
-  if (repairedUnitNames.size) {
-    (data.forceData.formations||[]).forEach(f => {
-      f.rows.forEach(row => {
-        if (repairedUnitNames.has((row.unit||'').trim()) && row.unitStatus && row.unitStatus !== 'operational') {
-          row.unitStatus = 'operational';
-        }
+  // (one unit per repair row, matching the damage that was paid for where possible)
+  (data.repairRows||[]).forEach(r => {
+    const damaged = rowsNamed(r.unit).filter(x => !isOperational(x));
+    const row = damaged.find(x => x.unitStatus === r.type) || damaged[0];
+    if (row) row.unitStatus = 'operational';
       });
-    });
-  }
   data.repairRows = [];
   data.rearmRows  = [];
   data.omniRows   = [];
@@ -4633,11 +4674,8 @@ function updateSupportTotals() {
   let assetNet = 0;
   const ASSET_TYPES_CUR = getAssetTypes();
   (data.assetRows||[]).forEach(r => {
-    const mult = ASSET_MULT[r.type]||40;
     const at = ASSET_TYPES_CUR.find(t=>t.key===r.type)||ASSET_TYPES_CUR[0];
-    const baseVal = at.sign * (+r.bv||0) * mult;
-    const modVal  = (r.modifier === 'half') ? (+r.bv||0) * 0.5 * at.sign : 0;
-    assetNet += baseVal + modVal;
+    assetNet += at.sign * assetValue(r);
   });
   const assetEl = document.getElementById('asset-net');
   if (assetEl) {
@@ -4664,6 +4702,11 @@ function esc(str) {
   if (!str) return '';
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
+// Today's date in the user's own time zone (toISOString would give the UTC date)
+function localDateStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
 function toast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
@@ -4673,17 +4716,24 @@ function toast(msg) {
 // ─────────────────────────────────────────
 // CONTRACT HISTORY
 // ─────────────────────────────────────────
+// Snapshot the current contract into the history, without the images (each copy of
+// the portraits would otherwise eat into the browser's small storage limit)
+function archiveCurrentContract() {
+  const snapshot = JSON.parse(JSON.stringify(data));
+  delete snapshot.contractHistory;
+  delete snapshot.dropShipImage;
+  (snapshot.pilotCards || []).forEach(p => { p.portrait = ''; });
+  if (!data.contractHistory) data.contractHistory = [];
+  data.contractHistory.unshift(snapshot);
+}
+
 function newContract() {
   collectFormValues();
   const hasContent = data.contractName || data.unitName || data.ledger.length || data.basePay;
   if (!hasContent) { toast('Nothing to archive — fill in contract details first.'); return; }
   if (!confirm('Archive the current contract and start a fresh one?')) return;
 
-  // snapshot current contract
-  const snapshot = JSON.parse(JSON.stringify(data));
-  delete snapshot.contractHistory;
-  if (!data.contractHistory) data.contractHistory = [];
-  data.contractHistory.unshift(snapshot);
+  archiveCurrentContract();
 
   // Calculate ending warchest and rep from current contract to carry forward
   let endingBalance = +data.startWarchest || 0;
@@ -4695,7 +4745,7 @@ function newContract() {
   (data.ledger || []).forEach(row => { endingRep += +row.rep || 0; });
 
   // reset active contract fields
-  data.unitName = data.unitName; // carry unit name forward
+
   data.contractName = '';
   data.actionType = '';
   data.contractLength = '';
@@ -4710,6 +4760,7 @@ function newContract() {
   data.command = '';
   data.contactTerms = '';
   data.combatBonus = '0';
+  data.numJumps = '';
   data.exchangeSalvage = false;
   data.employer = '';
   data.planet = '';
@@ -4732,7 +4783,7 @@ function newContract() {
   data.simTrainingRows = [];
   data.bflRows = [];
 
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderAll();
   toast('Contract archived! Starting new contract.');
 }
@@ -4771,7 +4822,7 @@ function renderContractHistory() {
         ${unit ? `<div><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:3px">Unit</div><div style="font-family:'Share Tech Mono',monospace;font-size:13px">${esc(unit)}</div></div>` : ''}
         ${action ? `<div><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:3px">Action Type</div><div style="font-family:'Share Tech Mono',monospace;font-size:13px">${esc(action)}</div></div>` : ''}
         ${length ? `<div><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:3px">Length</div><div style="font-family:'Share Tech Mono',monospace;font-size:13px">${length}</div></div>` : ''}
-        ${c.basePay ? `<div><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:3px">Base Pay</div><div style="font-family:'Share Tech Mono',monospace;font-size:13px">${fmt(c.basePay)} SP/mo</div></div>` : ''}
+        ${c.basePay ? `<div><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:3px">Base Pay</div><div style="font-family:'Share Tech Mono',monospace;font-size:13px">${esc(String(c.basePay))}%</div></div>` : ''}
         ${c.command ? `<div><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:3px">Command</div><div style="font-family:'Share Tech Mono',monospace;font-size:13px">${esc(c.command)}</div></div>` : ''}
         <div><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:3px">Final Balance</div><div style="font-family:'Share Tech Mono',monospace;font-size:14px;font-weight:700;color:${balColor}">${fmt(balance)} SP</div></div>
       </div>`;
@@ -4793,6 +4844,7 @@ function renderContractHistory() {
             <td>${esc(r.month||'')}</td>
             <td>${esc(r.event||'')}</td>
             <td class="num">${r.cost ? fmt(r.cost) : '—'}</td>
+            <td class="num">${r.cover ? fmt(r.cover) : '—'}</td>
             <td class="num">${r.paid ? fmt(r.paid) : '—'}</td>
             <td class="num" style="color:var(--gold)">${r.rep ? ((+r.rep>=0?'+':'')+r.rep) : '—'}</td>
           </tr>`).join('')}</tbody>
@@ -4949,7 +5001,7 @@ function saveHistoryContract(i) {
   if (g('transport')!== null) c.transportPct  = g('transport');
   if (g('salvage')  !== null) c.salvagePct    = g('salvage');
   if (g('terms')    !== null) c.contactTerms  = g('terms');
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderContractHistory();
   // Re-open and keep expanded after re-render
   const body = document.getElementById(`hist-body-${i}`);
@@ -4964,7 +5016,7 @@ function deleteHistoryContract(i) {
   const name = (c && c.contractName) || '(Unnamed Contract)';
   if (!confirm(`Delete "${name}" from contract history?\n\nThis will not affect the current warchest balance.`)) return;
   data.contractHistory.splice(i, 1);
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderContractHistory();
   toast('Contract deleted from history.');
 }
@@ -4991,7 +5043,7 @@ function restoreContract(i) {
   const history = data.contractHistory;
   data = { ...restored, contractHistory: history };
 
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderAll();
   window.scrollTo({ top: 0, behavior: 'smooth' });
   toast('Contract restored — now editing.');
@@ -5028,9 +5080,9 @@ function saveForce() {
   const classic = (data.gameMode || 'classic') === 'classic';
   const scaleBvMap  = classic ? {'1':3000,'2':6000,'3':9000,'4':12000,'5':15000,'6':18000} : {'1':100,'2':200,'3':300,'4':400,'5':500,'6':600};
   const scaleBspMap = classic ? {'1':32,'2':64,'3':96,'4':128,'5':160,'6':192} : {'1':5,'2':10,'3':15,'4':20,'5':25,'6':30};
-  const noBspBonus  = classic ? {'1':500,'2':1000,'3':1500} : {'1':10,'2':20,'3':30};
+
   if (fd.scale && scaleBvMap[fd.scale]) {
-    const bonus = data.noBsp ? (noBspBonus[fd.scale] || 0) : 0;
+    const bonus = data.noBsp ? (classic ? 500 : 10) * fd.scale : 0;
     fd.bvAvail = scaleBvMap[fd.scale] + bonus;
     sv('force-bv-avail', fd.bvAvail);
     fd.bsp = data.noBsp ? 0 : scaleBspMap[fd.scale];
@@ -5067,7 +5119,7 @@ function saveForce() {
     if (suppTypeEl)  { suppTypeEl.disabled = false; suppTypeEl.style.opacity = '1'; }
     if (suppPctEl)   { suppPctEl.readOnly  = false;  suppPctEl.style.opacity  = '1'; }
   }
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   updateForceCalc();
   renderDeployment();
 }
@@ -5168,40 +5220,28 @@ function addFormation() {
     rows: Array(4).fill(null).map(()=>({unit:'',pilot:'',tons:'',sz:'',bv:'',gp:'',adv:'',spa:''}))
   });
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function addFormationRow(fi) {
   data.forceData.formations[fi].rows.push({unit:'',pilot:'',tons:'',sz:'',bv:'',gp:'',adv:'',spa:''});
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removeFormationRow(fi, ri) {
   data.forceData.formations[fi].rows.splice(ri, 1);
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updateFormationField(fi, ri, field, val) {
   data.forceData.formations[fi].rows[ri][field] = val;
   // If the unit name changed, update the assigned pilot's Assigned Unit field
-  if (field === 'unit') {
-    const row = data.forceData.formations[fi].rows[ri];
-    if (typeof row.pilotIdx === 'number' && row.pilotIdx !== '') {
-      const p = (data.pilotRoster || [])[row.pilotIdx];
-      if (p) {
-        p.unit = val;
-        renderPilotRoster();
-      }
-    }
-  }
-  // If status changed to destroyed, force-clear deploy; re-render either way
+  if (field === 'unit') renderPilotRoster();
+  // Destroyed and unavailable units can't deploy; re-render either way
   if (field === 'unitStatus') {
-    if (val === 'destroyed') {
-      data.forceData.formations[fi].rows[ri].deploy = false;
-      renderDeployment();
-    }
+    if (val === 'destroyed' || val === 'unavailable') data.forceData.formations[fi].rows[ri].deploy = false;
     renderFormations();
   }
   if (field === 'bv') {
@@ -5232,12 +5272,13 @@ function updateFormationField(fi, ri, field, val) {
   if (field === 'omni') {
     renderFormations();
   }
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  if (['unit','bv','unitType'].includes(field)) renderDeployment();
+  persist();
 }
 
 function updateFormationLabel(fi, val) {
   data.forceData.formations[fi].label = val;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removeFormation(fi) {
@@ -5245,7 +5286,7 @@ function removeFormation(fi) {
   if (!confirm('Remove this formation?')) return;
   data.forceData.formations.splice(fi, 1);
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function assignPilotToFormation(fi, ri, pilotIdx) {
@@ -5327,9 +5368,9 @@ function assignPilotToFormation(fi, ri, pilotIdx) {
       p.unit = row.unit || '';
     }
   }
+  renderPilotRoster(); // also copies name and skill onto the formation rows
   renderFormations();
-  renderPilotRoster();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function renderFormations() {
@@ -5476,18 +5517,19 @@ function renderFormations() {
           </div>
           <div style="padding:2px 2px;display:flex;align-items:center">
             ${(()=>{
-              const UNIT_STATUS_COLORS = {'':'var(--text-dim)','operational':'var(--green-bright)','armor':'var(--gold)','struct':'#e8a030','crippled':'var(--red)','destroyed':'#880000','unavailable':'var(--text-dim)'};
+              const UNIT_STATUS_COLORS = {'':'var(--text-dim)','operational':'var(--green-bright)','armor':'var(--gold)','struct':'#e8a030','crippled':'var(--red)','destroyed':'#880000','unavailable':'var(--text-dim)','Salvage':'#6ab0e8'};
               const statusVal = r.unitStatus||'';
               const statusColor = UNIT_STATUS_COLORS[statusVal]||'var(--text-dim)';
               const statusOpts = [
                 {key:'',label:'— Status —'},
                 {key:'operational',label:'Operational'},
                 ...REPAIR_TYPES.map(t=>({key:t.key,label:t.label})),
+                {key:'Salvage',label:'Salvage'},
                 {key:'unavailable',label:'Unavailable'}
               ];
               return `<select
                 onchange="updateFormationField(${fi},${ri},'unitStatus',this.value)"
-                oninput="this.style.color=({'':'var(--text-dim)','operational':'var(--green-bright)','armor':'var(--gold)','struct':'#e8a030','crippled':'var(--red)','destroyed':'#880000','unavailable':'var(--text-dim)'}[this.value]||'var(--text-dim)')"
+                oninput="this.style.color=({'':'var(--text-dim)','operational':'var(--green-bright)','armor':'var(--gold)','struct':'#e8a030','crippled':'var(--red)','destroyed':'#880000','unavailable':'var(--text-dim)','Salvage':'#6ab0e8'}[this.value]||'var(--text-dim)')"
                 style="width:100%;background:transparent;border:none;font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:600;letter-spacing:0.5px;padding:4px 2px;color:${statusColor};cursor:pointer;text-transform:uppercase">
                 ${statusOpts.map(o=>`<option value="${o.key}" ${statusVal===o.key?'selected':''} style="background:var(--panel);color:${UNIT_STATUS_COLORS[o.key]||'var(--text)'}">${o.label}</option>`).join('')}
               </select>`;
@@ -5553,6 +5595,7 @@ function renderFormations() {
   }
 
   renderMothballed();
+  renderDeployment(); // units may have been added, removed, moved or changed
 }
 
 // ─────────────────────────────────────────
@@ -5562,18 +5605,18 @@ function addMothballedRow() {
   if (!data.forceData.mothballedRows) data.forceData.mothballedRows = [];
   data.forceData.mothballedRows.push({unit:'', unitType:'', role:'', tons:'', bv:'', techBase:'', unitStatus:'', omni:false});
   renderMothballed();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 function removeMothballedRow(i) {
   data.forceData.mothballedRows.splice(i, 1);
   renderMothballed();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 function updateMothballedField(i, field, val) {
   if (!data.forceData.mothballedRows[i]) return;
   data.forceData.mothballedRows[i][field] = val;
   if (field === 'bv') updateMercRating();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function renderMothballed() {
@@ -5696,7 +5739,7 @@ function dragBarracksPanelDrop(event) {
   data.forceData.mothballedRows.splice(mi, 1);
   renderFormations();
   renderBarracks();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 // Drag: barracks source → mothballed
@@ -5740,7 +5783,7 @@ function dragMothballedDrop(event) {
     data.barracksRows.splice(bi, 1);
     renderFormations();
     renderBarracks();
-    localStorage.setItem('btMercContract', JSON.stringify(data));
+    persist();
     return;
   }
 
@@ -5766,7 +5809,7 @@ function dragMothballedDrop(event) {
   formation.rows[rIdx] = {unit:'',unitType:'',role:'',tons:'',bv:'',techBase:'',unitStatus:'',omni:false,pilotIdx:'',gp:'',spa:''};
 
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 // Allow dropping a mothballed unit back into a formation row
@@ -5790,7 +5833,7 @@ function toggleDeployUnit(fi, ri, checked) {
   row.deploy = checked;
   renderFormations();
   renderDeployment();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function deployFormation(fi, checked) {
@@ -5802,7 +5845,7 @@ function deployFormation(fi, checked) {
   });
   renderFormations();
   renderDeployment();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function completeDeployment() {
@@ -5840,8 +5883,8 @@ function completeDeployment() {
       const rosterIdx = +piStr;
       const rp = (data.pilotRoster || [])[rosterIdx];
       if (!rp) return;
-      const cardIdx = (data.pilotCards || []).findIndex(pc => !pc.temporary && pc.name && rp.name && pc.name.trim() === rp.name.trim());
-      if (cardIdx !== -1 && !deployedIndices.includes(cardIdx)) deployedIndices.push(cardIdx);
+      const card = (data.pilotCards || [])[rosterIdx]; // roster and cards share the same order
+      if (card && !card.temporary && !deployedIndices.includes(rosterIdx)) deployedIndices.push(rosterIdx);
     });
   });
 
@@ -5903,6 +5946,8 @@ function completeDeployment() {
   (data.forceData.formations || []).forEach(f => {
     f.rows.forEach(r => { r.deploy = false; });
   });
+  (data.barracksRows || []).forEach(r => { r.deployCount = '0'; });
+  renderBarracks();
 
   // Reset inputs
   const tn = document.getElementById('deploy-track-name');
@@ -5919,7 +5964,7 @@ function completeDeployment() {
   const oh = document.getElementById('deployment-opp-handicap');
   if (oh) oh.value = '';
 
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderFormations();
   renderDeployment();
   renderPilotCards();
@@ -5936,7 +5981,7 @@ function completeDeployment() {
 function setOppHandicap(val) {
   if (!data.forceData) data.forceData = {};
   data.forceData.oppHandicap = val;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderDeployment();
 }
 
@@ -5945,9 +5990,11 @@ function clearAllDeploy() {
   (data.forceData.formations || []).forEach(f => {
     f.rows.forEach(r => { r.deploy = false; });
   });
+  (data.barracksRows || []).forEach(r => { r.deployCount = '0'; });
+  renderBarracks();
   renderFormations();
   renderDeployment();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   toast('Deployment cleared.');
 }
 
@@ -5982,8 +6029,8 @@ function renderDeployment() {
   const scaleBvMap  = classic ? {'1':3000,'2':6000,'3':9000,'4':12000,'5':15000,'6':18000} : {'1':100,'2':200,'3':300,'4':400,'5':500,'6':600};
   const scaleBspMap = classic ? {'1':32,'2':64,'3':96,'4':128,'5':160,'6':192} : {'1':5,'2':10,'3':15,'4':20,'5':25,'6':30};
   const bvAvailBase  = trackScale > 0 ? (+(scaleBvMap[String(trackScale)] || 0)) : +(data.forceData && data.forceData.bvAvail) || 0;
-  const bonus500     = data.noBsp ? (trackScale > 0 ? 500 * trackScale : 0) : 0;
-  const trackBvAvail = bvAvailBase + bonus500;
+  const noBspBonus   = data.noBsp ? (trackScale > 0 ? (classic ? 500 : 10) * trackScale : 0) : 0;
+  const trackBvAvail = bvAvailBase + noBspBonus;
   const totalBsp     = noBsp ? 0 : (trackScale > 0 ? (scaleBspMap[String(trackScale)] || 0) : +(data.forceData && data.forceData.bsp) || 0);
 
   // Collect deployed units from formations
@@ -6024,7 +6071,7 @@ function renderDeployment() {
   if (!classic) {
     (data.barracksRows || []).forEach(r => {
       const count = parseInt(r.deployCount) || 0;
-      if (count > 0 && r.unit && r.unit.trim()) deployedUnitCount += count;
+      if (count > 0 && r.unit && r.unit.trim()) deployedUnitCount += count * 0.5; // Barracks only holds Battle Armor and infantry
     });
   }
   const deployMax = trackScale > 0 ? trackScale * 3 : null;
@@ -6179,7 +6226,7 @@ function renderDeployment() {
   if (bvUsedEl) {
     bvUsedEl.value = totalBv;
     data.forceData.bvUsed = totalBv;
-    localStorage.setItem('btMercContract', JSON.stringify(data));
+    persist();
   }
   updateForceCalc();
 
@@ -6199,13 +6246,13 @@ function toggleTrackJumps(checked) {
   data.trackJumps = checked;
   const row = document.getElementById('jump-field-row');
   if (row) row.style.display = checked ? 'block' : 'none';
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   recalc();
 }
 
 function toggleNoBsp(checked) {
   data.noBsp = checked;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   saveForce();
 }
 
@@ -6252,6 +6299,7 @@ function toggleHiringHall(checked) {
     data.reducedMaintenance = false;
     if (ratingEl)  ratingEl.value   = '';
     if (reducedEl) reducedEl.checked = false;
+    saveForce(); // puts back the Regular Military terms, if set
     save();
     recalc();
   }
@@ -6272,7 +6320,7 @@ function isVerbose() { return !!data.verboseMode; }
 
 function toggleHandicapOption(checked) {
   data.handicapOption = checked;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderDeployment();
 }
 
@@ -6281,16 +6329,21 @@ function setClanTechMult(val) {
   data.clanTechMult = (!isNaN(n) && n >= 1) ? n : 1.5;
   const el = document.getElementById('clan-tech-mult');
   if (el) el.value = data.clanTechMult;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderRepairRows();
   toast(`Clan/Mixed repair multiplier set to ×${data.clanTechMult}`);
 }
 
 function setGameMode(mode) {
   data.gameMode = mode;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  // Purchase / sale rows use different type keys in each mode
+  (data.assetRows || []).forEach(r => {
+    r.type = (isSellType(r.type) ? 'sell' : 'buy') + (mode === 'classic' ? '' : '_pv');
+  });
+  persist();
   renderGameMode();
   saveForce(); // recalculate BV/PV Available for the new mode
+  renderAll(); // pilot cards, rearm costs and the rest also depend on the mode
   toast(mode === 'classic' ? 'Classic BattleTech mode.' : 'Alpha Strike mode.');
 }
 
@@ -6332,11 +6385,7 @@ function renderGameMode() {
   if (lblRem)   lblRem.textContent   = `${val} Remaining`;
 
   // Reference page
-  const refPurchase = document.getElementById('ref-purchase');
-  const refSell     = document.getElementById('ref-sell');
   const refSalvage  = document.getElementById('ref-salvage');
-  if (refPurchase) refPurchase.textContent = classic ? 'BV' : 'PV';
-  if (refSell)     refSell.textContent     = classic ? 'BV \u00f7 2' : 'PV \u00f7 2';
   if (refSalvage)  refSalvage.textContent  = classic ? 'BV \u00f7 2' : 'PV \u00d7 20';
 
   // Re-render dynamic sections that embed BV/PV labels
@@ -6375,7 +6424,7 @@ function addPilotRow() {
   data.pilotRoster.push({name:'',rank:'',callsign:'',unit:'',skill:'',status:'Active',spa:'',notes:''});
   renderPilotRoster();
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removePilotRow(i) {
@@ -6389,7 +6438,7 @@ function removePilotRow(i) {
   });
   renderPilotRoster();
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function sortPilotRoster() {
@@ -6438,7 +6487,7 @@ function updatePilotWounds(i, val) {
     }
   }
   renderPilotRoster();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updatePilotField(i, field, val) {
@@ -6473,7 +6522,7 @@ function updatePilotField(i, field, val) {
     renderFormations();
   }
   renderPilotRoster();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updateSkillAdv() {
@@ -6484,7 +6533,7 @@ function updateSkillAdv() {
   const el = document.getElementById('force-skill-adv');
   if (el) el.value = total;
   if (data.forceData) data.forceData.skillAdv = total;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updateCoDropdown() {
@@ -6504,25 +6553,97 @@ function updateCoDropdown() {
   }
 }
 
+// Nameless pilots may have been hired in the other game mode, so fall back to their skill level
+function namelessSkill(p) {
+  const lvl = { Green:[5,6,5], Regular:[4,5,4] }[p.skillLevel] || ['','',''];
+  return { gunnery: p.gunnery || lvl[0], piloting: p.piloting || lvl[1], as: p.skill || lvl[2] };
+}
+function namelessSkillText(p, classic) {
+  const s = namelessSkill(p);
+  return classic ? (s.gunnery && s.piloting ? `${s.gunnery}/${s.piloting}` : '') : String(s.as || '');
+}
+// key: a pilotCards index, or "n:<index>" for a nameless pilot
+function unitAssignedTo(key) {
+  const row = ((data.forceData||{}).formations||[]).flatMap(f => f.rows||[])
+  .find(r => r.pilotIdx !== '' && r.pilotIdx != null && String(r.pilotIdx) === String(key));
+  const barracks = row ? null : (data.barracksRows||[]).find(r => r.crew && String(r.crew) === String(key));
+  return (row || barracks || {}).unit || '';
+}
+function clearRowPilot(r) { r.pilotIdx = ''; r.pilot = ''; r.gp = ''; r.adv = ''; r.spa = ''; }
+// Formation rows hold a copy of the pilot's name and skill; refresh it from the source
+function syncFormationPilots(classic) {
+  ((data.forceData||{}).formations||[]).forEach(f => (f.rows||[]).forEach(r => {
+    if (r.pilotIdx === '' || r.pilotIdx == null) return;
+    const key = String(r.pilotIdx);
+    if (key.startsWith('n:')) {
+      const np = (data.namelessPilots||[])[+key.slice(2)];
+      if (!np) return clearRowPilot(r);
+      r.pilot = `${np.type || 'Pilot'} #${np.id || +key.slice(2)+1}`;
+      r.gp = namelessSkillText(np, classic); r.adv = ''; r.spa = '';
+    } else {
+      const p = data.pilotRoster[+key];
+      if (!p) return clearRowPilot(r);
+      r.pilot = p.name || p.callsign || ''; r.gp = p.skill; r.adv = p.adv; r.spa = p.spa;
+    }
+  }));
+}
+// Take a pilot off every unit they are assigned to
+function unassignPilotKey(key) {
+  ((data.forceData||{}).formations||[]).forEach(f => (f.rows||[]).forEach(r => {
+    if (r.pilotIdx !== '' && r.pilotIdx != null && String(r.pilotIdx) === String(key)) clearRowPilot(r);
+  }));
+  (data.barracksRows||[]).forEach(r => { if (r.crew && String(r.crew) === String(key)) r.crew = ''; });
+}
+// Pilots are referred to by position, so deleting one means re-pointing everything after it
+function removePilotRefs(idx, nameless) {
+  const shift = key => {
+    if (key === '' || key == null || String(key).startsWith('n:') !== nameless) return key;
+    const n = +(nameless ? String(key).slice(2) : key);
+    if (n === idx) return '';
+    if (n < idx) return key;
+    return nameless ? `n:${n-1}` : typeof key === 'number' ? n-1 : String(n-1);
+  };
+  ((data.forceData||{}).formations||[]).forEach(f => (f.rows||[]).forEach(r => {
+    const k = shift(r.pilotIdx);
+    if (k === '' && r.pilotIdx !== '') clearRowPilot(r); else r.pilotIdx = k;
+  }));
+  (data.barracksRows||[]).forEach(r => { r.crew = shift(r.crew); });
+  [...(data.healRows||[]), ...(data.healBARows||[])].forEach(r => { r.pilotKey = shift(r.pilotKey); if (r.pilotKey === '') r.pilotKey = null; });
+  if (!nameless) [...(data.skillRows||[]), ...(data.simTrainingRows||[])].forEach(r => { r.pilotIdx = shift(r.pilotIdx); });
+}
+// Redraw everything that lists pilots
+function refreshPilotViews() {
+  renderPilotRoster();
+  renderFormations();
+  renderBarracks();
+  renderHealRows();
+  renderHealBARows();
+  renderSkillRows();
+  renderSimTrainingRows();
+  updateMercRating();
+}
+
 function renderPilotRoster() {
   if (!data.pilotCards) data.pilotCards = [];
   const classic = (data.gameMode || 'classic') === 'classic';
 
   // Sync data.pilotRoster from pilotCards so formation dropdowns etc still work
-  data.pilotRoster = data.pilotCards.map(pc => {
-    const gunSkill = calcGunSkill(+pc.spGun||0);
-    const pilSkill = calcPilSkill(+pc.spPil||0);
-    const asSkill  = calcASSkill(+pc.spAS||0);
+  data.pilotRoster = data.pilotCards.map((pc, idx) => {
+    // Battle Armor Commanders pay half price for upgrades
+    const sp = f => (+pc[f]||0) / (pc.type === 'Battle Armor Commander' ? 0.5 : 1);
+    const gunSkill = calcGunSkill(sp('spGun'));
+    const pilSkill = calcPilSkill(sp('spPil'));
+    const asSkill  = calcASSkill(sp('spAS'));
     const skill    = classic ? `${gunSkill}/${pilSkill}` : String(asSkill);
     const totalH   = classic
-      ? getH(PC_GUN_TABLE,+pc.spGun||0)+getH(PC_PIL_TABLE,+pc.spPil||0)+getH(PC_ET_TABLE,+pc.spET||0)+getH(PC_EA_TABLE,+pc.spEA||0)
-      : getH(PC_ET_TABLE,+pc.spET||0)+getH(PC_EA_TABLE,+pc.spEA||0);
+      ? getH(PC_GUN_TABLE,sp('spGun'))+getH(PC_PIL_TABLE,sp('spPil'))+getH(PC_ET_TABLE,sp('spET'))+getH(PC_EA_TABLE,sp('spEA'))
+      : getH(PC_ET_TABLE,sp('spET'))+getH(PC_EA_TABLE,sp('spEA'));
     return {
       name:     pc.name     || '',
       rank:     pc.rank     || '',
       callsign: pc.callsign || '',
       type:     pc.type     || '',
-      unit:     pc.unit     || '',
+      unit:     unitAssignedTo(idx),
       skill,
       adv:      String(totalH),
       spa:      (pc.abilities||[]).filter(a=>a).join(', '),
@@ -6530,6 +6651,8 @@ function renderPilotRoster() {
       status:   pc.status   || 'Active',
     };
   });
+  (data.namelessPilots||[]).forEach((p, ni) => { p.unit = unitAssignedTo('n:' + ni); });
+  syncFormationPilots(classic);
 
   const cont  = document.getElementById('pilot-roster-rows');
   const empty = document.getElementById('pilot-roster-empty');
@@ -6569,8 +6692,8 @@ function renderPilotRoster() {
       ${cell(p.skill, {center:true, bold:true})}
       ${cell(p.adv,   {center:true, color:'var(--text-dim)'})}
       <div style="padding:6px 8px;display:flex;align-items:center;justify-content:center">${(()=>{
-        const cardIdx = (data.pilotCards||[]).findIndex(pc => pc.name && p.name && pc.name.trim() === p.name.trim());
-        if (cardIdx === -1) return '<span style="color:var(--text-dim);font-size:12px">—</span>';
+        const cardIdx = i; // roster and cards share the same order
+        if (!data.pilotCards[i]) return '<span style="color:var(--text-dim);font-size:12px">—</span>';
         const pc = data.pilotCards[cardIdx];
         const hasAbilities = (pc.abilities||[]).filter(a=>a).length || pc.formationTraining || (pc.scas||[]).filter(a=>a).length;
         return `<button onclick="showPilotAbilitiesPopup(${cardIdx})" title="View Abilities" style="background:transparent;border:1px solid ${hasAbilities?'var(--gold)':'var(--border)'};color:${hasAbilities?'var(--gold)':'var(--text-dim)'};width:28px;height:28px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0">📋</button>`;
@@ -6591,7 +6714,7 @@ function renderPilotRoster() {
       const woundsColor = +p.wounds >= 6 ? 'var(--red)' : +p.wounds > 0 ? 'var(--gold)' : 'var(--text-dim)';
       const rowBg = p.status === 'KIA' ? 'background:rgba(204,34,51,.06);' : p.status === 'Wounded' ? 'background:rgba(201,162,39,.05);' : '';
       const label = `${p.type || ''} #${p.id || '?'}`;
-      const skill = p.gunnery && p.piloting ? `${p.gunnery}/${p.piloting}` : '—';
+      const skill = namelessSkillText(p, classic) || '—';
       return `<div style="display:grid;grid-template-columns:1.4fr 1.6fr 1fr 1.2fr 1.6fr 0.8fr 0.5fr 1.2fr 0.6fr 0.8fr;gap:0;border-bottom:1px solid rgba(42,48,64,.5);min-width:900px;${rowBg}">
         ${cell(label, {color:'var(--text-dim)'})}
         ${cell('—')}
@@ -6650,7 +6773,7 @@ function dragFormationDrop(e, targetFi) {
   dragFormationIdx = null;
   renderFormations();
   renderDeployment();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 function dragFormationEnd(e) {
   e.currentTarget.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom');
@@ -6703,7 +6826,7 @@ function dragUnitDrop(e, targetFi, targetRi) {
     data.forceData.mothballedRows.splice(mi, 1);
     dragUnit = null;
     renderFormations();
-    localStorage.setItem('btMercContract', JSON.stringify(data));
+    persist();
     return;
   }
 
@@ -6744,7 +6867,7 @@ function dragUnitDrop(e, targetFi, targetRi) {
   dragUnit = null;
   renderFormations();
   renderDeployment();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 function dragUnitEnd(e) {
   e.currentTarget.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom');
@@ -6810,7 +6933,7 @@ function dragPilotDrop(e, targetPi) {
   dragPilotIdx = null;
   renderPilotRoster();
   renderFormations();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 function dragPilotEnd(e) {
   e.currentTarget.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom');
@@ -6855,7 +6978,7 @@ function loadUnitProfiles() {
   catch(e) { return []; }
 }
 function saveUnitProfiles(profiles) {
-  localStorage.setItem(UNITS_KEY, JSON.stringify(profiles));
+  storeItem(UNITS_KEY, JSON.stringify(profiles));
 }
 function getActiveUnitId() {
   return localStorage.getItem(ACTIVE_UNIT_KEY) || null;
@@ -7093,7 +7216,8 @@ function loadUnitProfile(id) {
     }
   };
   data = { ...BLANK, ...JSON.parse(JSON.stringify(target.data)) };
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  migrateLegacyData(); // older profiles may predate Pilot Cards
+  persist();
   setActiveUnitId(id);
   renderAll();
   renderUnitsPage();
@@ -7195,7 +7319,8 @@ function createNewUnit() {
       formations:[{label:'Formation 1', rows: Array(4).fill(null).map(()=>({unit:'',pilot:'',tons:'',sz:'',bv:'',gp:'',adv:'',spa:''}))}]
     }
   };
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  migrateLegacyData();
+  persist();
   setActiveUnitId(null);
   renderAll();
   renderUnitsPage();
@@ -7213,14 +7338,15 @@ showPage = function(id, btn) {
 
 updateActiveUnitLabel();
 
+
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js');
-  });
-}
-if ('serviceWorker' in navigator) {
+  let reloadOnUpdate = false;
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').then(reg => {
+
+      // The page itself always comes fresh from the network when online, so a version
+      // already waiting at load can take over quietly
+      if (reg.waiting && navigator.serviceWorker.controller) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
 
       // Check for updates every time the app is focused
       document.addEventListener('visibilitychange', () => {
@@ -7233,17 +7359,17 @@ if ('serviceWorker' in navigator) {
           if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
             // A new version is waiting — prompt the user
             if (confirm('A new version of the app is available. Reload to update?')) {
+              reloadOnUpdate = true;
               newSW.postMessage({ type: 'SKIP_WAITING' });
-              window.location.reload();
             }
           }
         });
       });
     });
 
-    // Reload when the new SW takes control
+    // Reload when the new SW takes control, but only if the user agreed to it
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      window.location.reload();
+      if (reloadOnUpdate) window.location.reload();
     });
   });
 }
@@ -7254,15 +7380,15 @@ if (!data.journalEntries) data.journalEntries = [];
 
 function addJournalEntry() {
   if (!data.journalEntries) data.journalEntries = [];
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateStr();
   data.journalEntries.unshift({
     id: 'j_' + Date.now(),
     title: '',
     date: today,
-    type: 'ic',
+    type: journalFilter === 'gm' ? 'gm' : 'ic', // match the current filter so the new entry is visible
     body: ''
   });
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderJournal();
   // Focus the title field of the new entry
   setTimeout(() => {
@@ -7274,7 +7400,7 @@ function addJournalEntry() {
 function deleteJournalEntry(id) {
   if (!confirm('Delete this journal entry? This cannot be undone.')) return;
   data.journalEntries = (data.journalEntries || []).filter(e => e.id !== id);
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderJournal();
   toast('Entry deleted.');
 }
@@ -7309,7 +7435,7 @@ function updateJournalEntry(id, field, val) {
       if (disp) disp.textContent = val || '';
     }
   }
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function setJournalFilter(filter, btn) {
@@ -7408,22 +7534,21 @@ function addBarracksRow() {
   if (!data.barracksRows) data.barracksRows = [];
   data.barracksRows.push({ unit:'', tons:'', pv:'', techBase:'', skill:'', crew:'', losses:[false,false,false], deployCount:'0' });
   renderBarracks();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removeBarracksRow(i) {
   data.barracksRows.splice(i, 1);
   renderBarracks();
   renderDeployment();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updateBarracksField(i, field, val) {
   if (!data.barracksRows) return;
   data.barracksRows[i][field] = val;
-  if (field === 'deployCount') {
     renderDeployment();
-  }
+    if (field === 'crew') renderPilotRoster();
   if (field === 'pv') {
     // Recompute and update total force PV bar immediately
     const classic = (data.gameMode || 'classic') === 'classic';
@@ -7447,7 +7572,7 @@ function updateBarracksField(i, field, val) {
     }
     updateMercRating();
   }
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function toggleBarracksLoss(i, lossIdx, checked) {
@@ -7461,7 +7586,7 @@ function toggleBarracksLoss(i, lossIdx, checked) {
   }
   renderBarracks();
   renderDeployment();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function renderBarracks() {
@@ -7634,7 +7759,7 @@ function addTemporaryPilot() {
     abilities:[], notes:'', campaigns:''
   });
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function addPilotCard() {
@@ -7652,30 +7777,29 @@ function addPilotCard() {
     abilities:[], notes:'', campaigns:''
   });
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removePilotCard(i) {
   if (!confirm('Remove this pilot card?')) return;
   data.pilotCards.splice(i, 1);
+  removePilotRefs(i, false);
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function killPilotCard(i) {
   const p = data.pilotCards[i];
   const name = p.callsign || p.name || 'Unknown Pilot';
   if (!confirm(`Mark "${name}" as KIA?\n\nThis will remove the pilot card and record them in the Memorial.`)) return;
-  // Cross-update pilot roster status if there's a matching entry
-  (data.pilotRoster||[]).forEach(rp => {
-    if (rp.name && p.name && rp.name.trim() === p.name.trim()) rp.status = 'KIA';
-  });
+
   // Build memorial entry
   if (!data.pilotMemorial) data.pilotMemorial = [];
   const classic = (data.gameMode || 'classic') === 'classic';
-  const gunSkill = calcGunSkill(+p.spGun||0);
-  const pilSkill = calcPilSkill(+p.spPil||0);
-  const asSkill  = calcASSkill(+p.spAS||0);
+  const costMult = p.type === 'Battle Armor Commander' ? 0.5 : 1;
+  const gunSkill = calcGunSkill((+p.spGun||0) / costMult);
+  const pilSkill = calcPilSkill((+p.spPil||0) / costMult);
+  const asSkill  = calcASSkill((+p.spAS||0) / costMult);
   const skill    = classic ? `${gunSkill}/${pilSkill}` : String(asSkill);
   const abilities = (p.abilities||[]).filter(a=>a).join(', ');
   data.pilotMemorial.push({
@@ -7690,9 +7814,10 @@ function killPilotCard(i) {
     date:     new Date().toLocaleDateString()
   });
   data.pilotCards.splice(i, 1);
+  removePilotRefs(i, false);
   renderPilotCards();
   renderMemorial();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   toast(`${name} recorded as KIA in the Memorial.`);
 }
 
@@ -7712,7 +7837,7 @@ function uploadPCPortrait(i, input) {
       canvas.getContext('2d').drawImage(img, 0, 0, w, h);
       data.pilotCards[i].portrait = canvas.toDataURL('image/jpeg', 0.75);
       renderPilotCards();
-      localStorage.setItem('btMercContract', JSON.stringify(data));
+      persist();
     };
     img.src = e.target.result;
   };
@@ -7722,7 +7847,7 @@ function uploadPCPortrait(i, input) {
 function clearPCPortrait(i) {
   data.pilotCards[i].portrait = '';
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updatePCWounds(i, count) {
@@ -7738,7 +7863,7 @@ function updatePCWounds(i, count) {
     data.pilotCards[i].status = 'Active';
   }
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updatePC(i, field, val) {
@@ -7755,51 +7880,54 @@ function updatePC(i, field, val) {
     }
   }
   data.pilotCards[i][field] = val;
+  if (field === 'status' && val === 'KIA') unassignPilotKey(i);
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updatePCSP(i, field, val) {
   if (!data.pilotCards[i]) return;
   data.pilotCards[i][field] = +val || 0;
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function addPCAbilitySlot(i) {
   if (!data.pilotCards[i].abilities) data.pilotCards[i].abilities = [];
   data.pilotCards[i].abilities.push('');
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removePCAbilitySlot(i, ai) {
   data.pilotCards[i].abilities.splice(ai, 1);
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updatePCAbility(i, ai, val) {
   data.pilotCards[i].abilities[ai] = val;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  renderPilotRoster();
+  persist();
 }
 
 function addPCSCASlot(i) {
   if (!data.pilotCards[i].scas) data.pilotCards[i].scas = [];
   data.pilotCards[i].scas.push('');
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removePCSCASlot(i, ai) {
   data.pilotCards[i].scas.splice(ai, 1);
   renderPilotCards();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updatePCSCA(i, ai, val) {
   data.pilotCards[i].scas[ai] = val;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  renderPilotRoster();
+  persist();
 }
 
 function calcGunSkill(sp)  { let s=4; PC_GUN_TABLE.forEach(r=>{ if(sp>=r.sp) s=r.skill; }); return s; }
@@ -7856,6 +7984,7 @@ function renderPilotCards() {
         <div style="font-family:'Oswald',sans-serif;font-size:18px;letter-spacing:3px;text-transform:uppercase;margin-bottom:8px">No Pilot Cards Yet</div>
         <div style="font-size:13px;letter-spacing:1px">Click <strong style="color:var(--gold)">+ Add Pilot Card</strong> to create a named pilot record.</div>
       </div>`;
+      refreshPilotViews();
     return;
   }
 
@@ -8181,8 +8310,7 @@ function renderPilotCards() {
 
     </div>`;
   }).join('');
-  renderPilotRoster();
-  updateMercRating();
+  refreshPilotViews();
 }
 
 // ─────────────────────────────────────────
@@ -8192,7 +8320,7 @@ function removeMemorialEntry(i) {
   if (!confirm('Remove this memorial entry?')) return;
   data.pilotMemorial.splice(i, 1);
   renderMemorial();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function renderMemorial() {
@@ -8235,13 +8363,14 @@ function addNamelessPilot() {
     : 1;
   data.namelessPilots.push({ id: nextId, type:'MechWarrior', skillLevel:'', gunnery:'', piloting:'', wounds:0, status:'Active' });
   renderNamelessPilots();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function removeNamelessPilot(i) {
   data.namelessPilots.splice(i, 1);
+  removePilotRefs(i, true);
   renderNamelessPilots();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updateNPWounds(i, val) {
@@ -8252,17 +8381,20 @@ function updateNPWounds(i, val) {
     data.namelessPilots[i].status = 'Wounded';
   } else if (n === 6) {
     data.namelessPilots[i].status = 'KIA';
+    unassignPilotKey('n:' + i);
   } else if (n === 0 && data.namelessPilots[i].status === 'Wounded') {
     data.namelessPilots[i].status = 'Active';
   }
   renderNamelessPilots();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function updateNP(i, field, val) {
   if (!data.namelessPilots[i]) return;
   data.namelessPilots[i][field] = val;
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  if (field === 'status' && val === 'KIA') unassignPilotKey('n:' + i);
+  refreshPilotViews();
+  persist();
 }
 
 function updateNPSkill(i, val) {
@@ -8291,7 +8423,7 @@ function updateNPSkill(i, val) {
     }
   }
   renderNamelessPilots();
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
 }
 
 function renderNamelessPilots() {
@@ -8325,7 +8457,7 @@ function renderNamelessPilots() {
   if (!data.namelessPilots.length) {
     rows.innerHTML = '';
     if (empty) empty.style.display = 'block';
-    if (document.getElementById('pilot-roster-rows')) renderPilotRoster();
+    refreshPilotViews();
     return;
   }
   if (empty) empty.style.display = 'none';
@@ -8354,10 +8486,10 @@ function renderNamelessPilots() {
     const rowBg = p.status === 'KIA' ? 'background:rgba(204,34,51,.06);' : p.status === 'Wounded' ? 'background:rgba(201,162,39,.05);' : '';
 
     const skillCols = classic ? `
-      <div style="padding:6px 10px;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);text-align:center;display:flex;align-items:center;justify-content:center">${p.gunnery||'—'}</div>
-      <div style="padding:6px 10px;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);text-align:center;display:flex;align-items:center;justify-content:center">${p.piloting||'—'}</div>
+      <div style="padding:6px 10px;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);text-align:center;display:flex;align-items:center;justify-content:center">${namelessSkill(p).gunnery||'—'}</div>
+      <div style="padding:6px 10px;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);text-align:center;display:flex;align-items:center;justify-content:center">${namelessSkill(p).piloting||'—'}</div>
     ` : `
-      <div style="padding:6px 10px;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);text-align:center;display:flex;align-items:center;justify-content:center">${p.skill||'—'}</div>
+      <div style="padding:6px 10px;font-family:'Share Tech Mono',monospace;font-size:13px;color:var(--text);text-align:center;display:flex;align-items:center;justify-content:center">${namelessSkill(p).as||'—'}</div>
     `;
 
     return `<div style="display:grid;grid-template-columns:${gridCols};gap:0;border-bottom:1px solid rgba(42,48,64,.5);${rowBg}">
@@ -8385,7 +8517,7 @@ function renderNamelessPilots() {
     </div>`;
   }).join('');
   // Keep roster in sync with nameless pilot changes
-  if (document.getElementById('pilot-roster-rows')) renderPilotRoster();
+  refreshPilotViews();
 }
 
 // ─────────────────────────────────────────
@@ -8874,7 +9006,7 @@ function rollSystem(hall) {
   } else if (hall === 'proserpina') {
     const idx = roll <= 2 ? 0 : roll - 2;
     const sys = DIS_PROSERPINA_SYSTEMS[idx][d6()-1];
-    return { system: sys, jumps: DIS_PROSERPINA_JUMPS[idx] };
+    return { system: sys, jumps: DIS_PROSERPINA_JUMPS[roll-1] };
   } else if (hall === 'almotacen') {
     const jumpIdx = roll - 1;
     const sys = DIS_HINTERLANDS_SYSTEMS[jumpIdx][d6()-1];
@@ -9048,6 +9180,31 @@ const DIS_NEG_TERMS = [
   { key:'command',   label:'Command Rights', stateKey:'cmdStep',   tableKey:'cmdRights'},
 ];
 
+// Why a one-step change isn't allowed, or '' if it is
+function disNegBlocked(key, delta) {
+  const c     = window._disGeneratedContract;
+  const steps = window._disNeg.steps;
+  const scale = +(data.forceData && data.forceData.scale) || 1;
+  const term  = DIS_NEG_TERMS.find(t => t.key === key);
+  const top   = Math.max(...Object.keys(DIS_STEPS[term.tableKey]).map(Number)); // best result on this table
+  const next  = {...steps, [key]: (steps[key] || 0) + delta};
+  const finalStep = c[term.stateKey] + next[key];
+  const sacrificed = Object.values(next).reduce((s,v) => s + (v < 0 ? -v : 0), 0);
+  const increased  = Object.values(next).reduce((s,v) => s + (v > 0 ?  v : 0), 0);
+
+  if (finalStep < 1) return 'Already at the lowest step.';
+  if (delta > 0 && next[key] > 0 && finalStep > top) return `${term.label} is already at its best result.`;
+  if (next[key] > scale) return `Maximum +${scale} steps per term at Scale ${scale}.`;
+  if (sacrificed > 4) return 'Maximum 2 sacrifice exchanges (4 steps total).';
+  if (delta > 0) {
+    let totalRep = 0;
+    (data.ledger||[]).forEach(r => { totalRep += +r.rep || 0; });
+    const usable = Math.min(Math.max(1, totalRep), 2 * scale);
+    if (Math.max(0, increased - Math.floor(sacrificed / 2)) > usable) return `Not enough Reputation — max ${usable} usable at Scale ${scale}.`;
+  }
+  return '';
+}
+
 function initDISNegotiation() {
   window._disNeg = { steps: { pay:0, support:0, transport:0, salvage:0, command:0 } };
   renderDISNegotiation();
@@ -9064,7 +9221,6 @@ function renderDISNegotiation() {
   const scale        = +(data.forceData && data.forceData.scale) || 1;
   const maxRepUsable = 2 * scale;
   const maxPerTerm   = scale;
-  const maxSacrifice = 4; // 2 exchanges × 2 steps
 
   let totalRep = 0;
   (data.ledger||[]).forEach(r => { totalRep += +r.rep || 0; });
@@ -9083,8 +9239,8 @@ function renderDISNegotiation() {
     const finalStep = Math.max(1, Math.min(17, baseStep + delta));
     const finalVal  = stepVal(t.tableKey, finalStep);
 
-    const canInc = delta < maxPerTerm && finalStep < 17 && repSpent < repAvailable;
-    const canDec = totalSacrificed < maxSacrifice && finalStep > 1;
+    const canInc = !disNegBlocked(t.key, 1);
+    const canDec = !disNegBlocked(t.key, -1);
 
     const valColor   = delta > 0 ? 'var(--green-bright)' : delta < 0 ? 'var(--red)' : 'var(--text)';
     const deltaLabel = delta > 0
@@ -9135,41 +9291,9 @@ function disNegStep(key, delta) {
   const c   = window._disGeneratedContract;
   if (!neg || !c) return;
 
-  const scale        = +(data.forceData && data.forceData.scale) || 1;
-  const maxPerTerm   = scale;
-  const maxRepUsable = 2 * scale;
-  const maxSacrifice = 4;
-
-  let totalRep = 0;
-  (data.ledger||[]).forEach(r => { totalRep += +r.rep || 0; });
-  const baseRep = Math.max(1, totalRep);
-
-  const steps     = neg.steps;
-  const current   = steps[key] || 0;
-  const newVal    = current + delta;
-  const termT     = DIS_NEG_TERMS.find(t => t.key === key);
-  const finalStep = c[termT.stateKey] + newVal;
-
-  if (finalStep < 1 || finalStep > 17) return;
-  if (newVal > maxPerTerm)  { toast(`Maximum +${maxPerTerm} steps per term at Scale ${scale}.`); return; }
-
-  if (delta < 0) {
-    const totalSac = Object.values(steps).reduce((s,v) => s + (v < 0 ? -v : 0), 0) + 1;
-    if (totalSac > maxSacrifice) { toast('Maximum 2 sacrifice exchanges (4 steps total).'); return; }
-  }
-
-  if (delta > 0) {
-    const newSteps   = {...steps, [key]: newVal};
-    const totalSac   = Object.values(newSteps).reduce((s,v) => s + (v < 0 ? -v : 0), 0);
-    const totalInc   = Object.values(newSteps).reduce((s,v) => s + (v > 0 ?  v : 0), 0);
-    const newRepSpent = Math.max(0, totalInc - Math.floor(totalSac / 2));
-    if (newRepSpent > Math.min(baseRep, maxRepUsable)) {
-      toast(`Not enough Reputation — max ${Math.min(baseRep, maxRepUsable)} usable at Scale ${scale}.`);
-      return;
-    }
-  }
-
-  steps[key] = newVal;
+  const blocked = disNegBlocked(key, delta);
+  if (blocked) { toast(blocked); return; }
+  neg.steps[key] = (neg.steps[key] || 0) + delta;
   renderDISNegotiation();
 }
 
@@ -9211,10 +9335,7 @@ function acceptDISContract() {
   const hasContent = data.contractName || data.unitName || data.ledger.length || data.basePay;
   if (hasContent) {
     if (!confirm('Archive the current contract and start a fresh one?')) return;
-    const snapshot = JSON.parse(JSON.stringify(data));
-    delete snapshot.contractHistory;
-    if (!data.contractHistory) data.contractHistory = [];
-    data.contractHistory.unshift(snapshot);
+    archiveCurrentContract();
     let endingBalance = +data.startWarchest || 0;
     data.ledger.forEach(row => { endingBalance += (+row.paid||0) + (+row.cover||0) - (+row.cost||0); });
     let endingRep = 0;
@@ -9225,7 +9346,8 @@ function acceptDISContract() {
 
   // Fill contract fields with negotiated values
   data.contractName  = c.contactRef;
-  data.actionType    = c.contractType + (c.subType ? ' — ' + c.subType : '');
+  // Plain "Garrison" is its own option on the Contract tab
+  data.actionType    = c.contractType + (c.subType && c.subType !== c.contractType ? ' — ' + c.subType : '');
   data.contractLength= c.length.replace(' months','').trim();
   data.employer      = c.employer;
   data.planet        = c.system;
@@ -9233,14 +9355,27 @@ function acceptDISContract() {
   data.supportType   = supp.type;
   data.supportPct    = supp.pct;
   data.transportPct  = stepVal('transport', finalTransStep).replace('%','');
-  data.salvagePct    = stepVal('salvage', finalSalvStep).replace('%','').replace('Exchange','0');
-  data.command       = stepVal('cmdRights', finalCmdStep);
+  const salvageTerm  = stepVal('salvage', finalSalvStep);
+  data.exchangeSalvage = salvageTerm === 'Exchange';
+  data.salvagePct    = data.exchangeSalvage ? '25' : salvageTerm === 'None' ? '' : salvageTerm.replace('%','');
+  const command      = stepVal('cmdRights', finalCmdStep);
+  data.command       = command === 'House' ? 'House Command' : command;
   data.contractStatus= 'active';
+  // Clear what belonged to the previous contract
+  data.numJumps      = String(c.jumps || '');
+  data.contactTerms  = '';
+  data.combatBonus   = '0';
+  data.deployTrackScale = '';
+  data.currentMonth  = 1;
+  // Taking a contract ends any downtime at the Hiring Hall
+  data.atHiringHall  = false;
+  data.hiringHallRating = '';
+  data.reducedMaintenance = false;
   // Reset open work rows
   ['repairRows','rearmRows','omniRows','assetRows','salvageRows','healRows','healBARows',
    'skillRows','hireRows','hireNamelessRows','simTrainingRows','bflRows'].forEach(f => { data[f] = []; });
 
-  localStorage.setItem('btMercContract', JSON.stringify(data));
+  persist();
   renderAll();
   showPage('contract', document.querySelector('.nav-tab[onclick*="contract"]'));
   toast(`Contract ${c.contactRef} accepted — Contract tab updated!`);
@@ -9258,11 +9393,14 @@ function acceptDISContract() {
         intensityPanel.innerHTML = disIntensityEl.innerHTML;
         intensitySection.style.display = 'block';
         data.contractIntensityHtml = disIntensityEl.innerHTML;
+        persist();
       }
     }
   } catch(e) { console.error('Contract intensity copy error:', e); }
 
   window._disAcceptedContract = Object.assign({}, c, {
+    // export the terms as negotiated
+    payStep: finalPayStep, suppStep: finalSuppStep, transStep: finalTransStep, salvStep: finalSalvStep, cmdStep: finalCmdStep,
     trackCount: window._disLastTrackCount,
     intensityPattern: window._disLastIntensityPattern
   });
@@ -9581,6 +9719,11 @@ function exportDISContractCSV() {
 // ─────────────────────────────────────────
 // GITHUB GIST SYNC
 // ─────────────────────────────────────────
+// Accept either a bare Gist ID or a pasted Gist URL
+function cleanGistId(raw) {
+  return String(raw || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+}
+
 (function initGistFields() {
   const tok = localStorage.getItem('btGistToken') || '';
   const id  = localStorage.getItem('btGistId')    || '';
@@ -9634,7 +9777,7 @@ async function gistSave() {
   };
   const payload = JSON.stringify(bundle, null, 2);
 
-  const gistId = localStorage.getItem('btGistId') || '';
+  const gistId = cleanGistId(localStorage.getItem('btGistId'));
   const body = {
     description: 'BattleTech CC Mercs Companion Data',
     public: false,
@@ -9670,9 +9813,7 @@ async function gistSave() {
 
 async function gistLoad() {
   const token  = (localStorage.getItem('btGistToken') || '').trim();
-  // Strip full URL if user pasted it — extract just the ID (last path segment)
-  const rawId  = (localStorage.getItem('btGistId') || '').trim();
-  const gistId = rawId.split('/').pop();
+  const gistId = cleanGistId(localStorage.getItem('btGistId'));
   if (!token)  { gistStatus('⚠ Enter a Personal Access Token first.', 'err'); return; }
   if (!gistId) { gistStatus('⚠ No Gist ID saved — save to Gist first.', 'err'); return; }
   if (!confirm('Load data from GitHub Gist? This will overwrite your current local data.')) return;
@@ -9698,7 +9839,7 @@ async function gistLoad() {
       // New multi-force bundle
       data = { ...data, ...parsed.activeContract };
       migrateLegacyData();
-      localStorage.setItem('btMercContract', JSON.stringify(data));
+      persist();
 
       if (Array.isArray(parsed.unitProfiles)) {
         saveUnitProfiles(parsed.unitProfiles);
@@ -9711,7 +9852,8 @@ async function gistLoad() {
     } else {
       // Legacy format — just a bare data object, no unit profiles
       data = { ...data, ...parsed };
-      localStorage.setItem('btMercContract', JSON.stringify(data));
+      migrateLegacyData();
+      persist();
       gistStatus('✓ Data loaded from Gist (legacy format).', 'ok');
     }
 
@@ -9725,7 +9867,7 @@ async function gistLoad() {
 }
 
 function openGist() {
-  const gistId = localStorage.getItem('btGistId') || '';
+  const gistId = cleanGistId(localStorage.getItem('btGistId'));
   if (!gistId) { gistStatus('⚠ No Gist ID saved yet.', 'err'); return; }
   window.open(`https://gist.github.com/${gistId}`, '_blank');
 }

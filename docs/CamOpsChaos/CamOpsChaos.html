@@ -1637,8 +1637,23 @@ function loadData() {
   renderAll();
 }
 
+// Save to browser storage; if that fails (usually because storage is full), say so once rather than losing work silently
+let _storageWarned = false;
+function storeItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    _storageWarned = false;
+  } catch (err) {
+    console.error('Save failed:', err);
+    if (!_storageWarned) {
+      _storageWarned = true;
+      alert('Your latest changes could not be saved - this browser\'s storage is full or blocked.\n\nExport your data from the Settings tab now, then delete old profiles or portraits to free up space.');
+    }
+  }
+}
+
 function save() {
-  localStorage.setItem('btChaosCampaign', JSON.stringify(data));
+  storeItem('btChaosCampaign', JSON.stringify(data));
 }
 
 function saveAll() { save(); toast('Data saved!'); }
@@ -1658,8 +1673,13 @@ function importData(input) {
   const reader = new FileReader();
   reader.onload = e => {
     try {
-      data = { ...data, ...JSON.parse(e.target.result) };
-      localStorage.setItem('btChaosCampaign', JSON.stringify(data));
+      const imported = JSON.parse(e.target.result);
+      if (!imported || typeof imported !== 'object' || Array.isArray(imported) || imported.activeContract || imported.activeData || imported.sortieLogs || 'contractName' in imported) {
+        toast('Import failed — that file is not from the Chaos Campaign companion.');
+        return;
+      }
+      data = { ...data, ...imported };
+      storeItem('btChaosCampaign', JSON.stringify(data));
       renderAll(); toast('Data imported!');
     } catch { toast('Import failed — invalid file.'); }
   };
@@ -1669,6 +1689,7 @@ function importData(input) {
 function clearAll() {
   if (!confirm('Clear ALL data? This cannot be undone.')) return;
   localStorage.removeItem('btChaosCampaign');
+  setActiveUnitId(null); // otherwise the next profile update would overwrite that profile with a blank force
   data = {
     clanTechMult: 2,
     campaignName: '', campaignStartWP: 0, spBalance: 0, ledger: [], campaignArchive: [], repairRows: [],
@@ -1696,10 +1717,16 @@ function showPage(id, btn) {
 // ─────────────────────────────────────────
 function sv(id, val) { const el = document.getElementById(id); if (el) el.value = val || ''; }
 function setText(id, txt) { const el = document.getElementById(id); if (el) el.textContent = txt; }
-function fmt(n) { return Number(n || 0).toLocaleString(); }
+// Fixed locale: these strings are parsed back into numbers by the deployment calculators
+function fmt(n) { return Number(n || 0).toLocaleString('en-US'); }
 function esc(str) {
   if (!str) return '';
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+// Today's date in the user's own time zone (toISOString would give the UTC date)
+function localDateStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
 function toast(msg) {
   const t = document.getElementById('toast');
@@ -2083,10 +2110,12 @@ function renderLedger() {
 // ─────────────────────────────────────────
 function setClanTechMult(val) {
   const n = parseFloat(val);
-  data.clanTechMult = (!isNaN(n) && n >= 1) ? n : 1.5;
+  data.clanTechMult = (!isNaN(n) && n >= 1) ? n : 2;
   const el = document.getElementById('clan-tech-mult');
   if (el) el.value = data.clanTechMult;
   save();
+  renderRepairRows();
+  renderPurchaseRows();
   toast(`Clan/Mixed repair multiplier set to ×${data.clanTechMult}`);
 }
 
@@ -2144,9 +2173,12 @@ function updateFormationLabel(fi, val) {
 }
 
 function updateFormationField(fi, ri, field, val) {
-  data.forceData.formations[fi].rows[ri][field] = val;
+  const row = data.forceData.formations[fi].rows[ri];
+  row[field] = val;
+  if (field === 'unitStatus' && val === 'Destroyed') row.deploy = false;
   save();
-  updateForceStats();
+  if (field === 'unitStatus') renderFormations(); // the Deploy cell depends on status
+  else updateForceStats();
 }
 
 function updateForceStats() {
@@ -2157,7 +2189,9 @@ function updateForceStats() {
   // Score = (weighted above-Intro points / total weighted points) × 100
   let totalWeight = 0, aboveIntroWeight = 0;
 
-  formations.forEach(f => {
+  formations.forEach((f, fi) => {
+    const fBvEl = document.getElementById('formation-bv-' + fi);
+    if (fBvEl) fBvEl.textContent = fmt((f.rows || []).reduce((s, r) => s + (+r.bv || 0), 0));
     (f.rows || []).forEach(r => {
       if (r.unit && r.unit.trim()) {
         units++;
@@ -2202,10 +2236,18 @@ function updateForceStats() {
     letterEl.textContent = eqLetter;
     letterEl.style.color = EQ_COLORS[eqLetter] || 'var(--gold)';
   }
+  renderDeployment();  // deployed units and allocation follow the roster
+  previewWpConvert();
 }
 
 const TECH_BASE_COLORS = { '': 'var(--text-dim)', 'IS': 'var(--text)', 'Clan': 'var(--gold)', 'Mixed': '#6ab0e8' };
 const UNIT_STATUS_COLORS = { '': 'var(--text-dim)', 'Operational': 'var(--green-bright)', 'Damaged': 'var(--gold)', 'Crippled': '#e8a030', 'Destroyed': 'var(--red)' };
+
+// True when every unit that can deploy is deployed
+function isFormationDeployed(f) {
+  const able = (f.rows || []).filter(r => r.unit && r.unit.trim() && r.unitStatus !== 'Destroyed');
+  return able.length > 0 && able.every(r => r.deploy);
+}
 
 function renderFormations() {
   const cont = document.getElementById('force-formations');
@@ -2214,6 +2256,7 @@ function renderFormations() {
 
   if (!formations.length) {
     cont.innerHTML = `<div style="text-align:center;color:var(--text-dim);padding:24px;border:1px dashed var(--border);background:var(--panel);margin-bottom:16px;font-size:13px;letter-spacing:1px">No formations. Click <strong style="color:var(--text)">+ Add Formation</strong> to create one.</div>`;
+    updateForceStats();
     return;
   }
 
@@ -2222,8 +2265,7 @@ function renderFormations() {
 
   cont.innerHTML = formations.map((f, fi) => {
     const rows = f.rows || [];
-    const allDeployed = rows.filter(r => r.unit && r.unit.trim()).length > 0 &&
-                        rows.filter(r => r.unit && r.unit.trim()).every(r => r.deploy);
+    const allDeployed = isFormationDeployed(f);
     return `
     <div id="formation-${fi}" class="panel panel-gold" draggable="true" style="padding:0;margin-bottom:16px"
          ondragstart="onFormationDragStart(event,${fi})"
@@ -2275,8 +2317,9 @@ function renderFormations() {
         const pilotOpts = `<option value="">— Unassigned —</option>` +
           (data.pilotRoster || []).filter(p => p.status !== 'KIA').map(p => {
             const lbl = [p.callsign ? `"${p.callsign}"` : '', p.name].filter(Boolean).join(' ');
-            const isAssigned = r.pilot === (p.name || lbl);
-            return `<option value="${esc(p.name || lbl)}" ${isAssigned ? 'selected' : ''}>${esc(lbl || '(Unnamed)')}</option>`;
+            const key = pilotKey(p);
+            const isAssigned = key && r.pilot === key;
+            return `<option value="${esc(key)}" ${isAssigned ? 'selected' : ''}>${esc(lbl || '(Unnamed)')}</option>`;
           }).join('');
         const isDestroyed = stVal === 'Destroyed';
         return `
@@ -2390,7 +2433,7 @@ function renderFormations() {
       <!-- Formation BV total -->
       <div style="display:flex;align-items:center;padding:8px 14px;border-top:1px solid var(--border-gold);background:rgba(201,162,39,.03);gap:16px">
         <span style="font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--text-dim)">Formation BV</span>
-        <span style="font-family:'Share Tech Mono',monospace;font-size:16px;font-weight:700;color:var(--gold)">
+        <span id="formation-bv-${fi}" style="font-family:'Share Tech Mono',monospace;font-size:16px;font-weight:700;color:var(--gold)">
           ${fmt(rows.reduce((s, r) => s + (+r.bv || 0), 0))}
         </span>
       </div>
@@ -2421,25 +2464,38 @@ function deployFormation(fi, checked) {
   rows.forEach((r, ri) => {
     if (r.unit && r.unit.trim() && r.unitStatus !== 'Destroyed') {
       r.deploy = checked;
-      patchCheckSpan('deploy-span-' + fi + '-' + ri, checked, 11);
     }
   });
   save();
-  renderDeployment();
+  renderFormations();
 }
 
 function toggleDeployUnit(fi, ri, checked) {
   const row = data.forceData.formations[fi].rows[ri];
   if (checked && row.unitStatus === 'Destroyed') { toast('Destroyed units cannot be deployed.'); return; }
+  const formation = data.forceData.formations[fi];
+  const wasAll = isFormationDeployed(formation);
   row.deploy = checked;
   save();
+  if (isFormationDeployed(formation) !== wasAll) { renderFormations(); return; } // Deploy All button changes too
   patchCheckSpan('deploy-span-' + fi + '-' + ri, checked, 11);
   renderDeployment();
 }
 
+// Formation rows refer to a crew member by name, or by callsign if they have no name
+function pilotKey(p) { return p ? (p.name || (p.callsign ? `"${p.callsign}"` : '')) : ''; }
+function findPilot(key) { return key ? (data.pilotRoster || []).find(p => pilotKey(p) === key) : undefined; }
+function forEachRowOf(key, fn) {
+  if (!key) return; // an unnamed pilot must not match every unassigned row
+  ((data.forceData && data.forceData.formations) || []).forEach(f => (f.rows || []).forEach(r => { if (r.pilot === key) fn(r); }));
+}
+function unassignPilot(key) { forEachRowOf(key, r => { r.pilot = ''; r.gp = ''; r.adv = ''; r.spa = ''; }); }
+
 function assignPilotToFormation(fi, ri, pilotName) {
   const r = data.forceData.formations[fi].rows[ri];
-  const pilot = (data.pilotRoster || []).find(p => (p.name || '') === pilotName);
+  const pilot = findPilot(pilotName);
+  const previous = findPilot(r.pilot);
+  if (previous && previous !== pilot && previous.unit === r.unit) previous.unit = '';
   r.pilot = pilotName;
   if (pilot) {
     r.gp  = pilot.skill || '';
@@ -2481,15 +2537,9 @@ function addPilotRow() {
 }
 
 function removePilotRow(i) {
+  const key = pilotKey(data.pilotRoster[i]);
   data.pilotRoster.splice(i, 1);
-  // Clear formation references
-  (data.forceData.formations || []).forEach(f => {
-    f.rows.forEach(r => {
-      if (r.pilot === (data.pilotRoster[i] && data.pilotRoster[i].name)) {
-        r.pilot = ''; r.gp = ''; r.adv = ''; r.spa = '';
-      }
-    });
-  });
+  if (!findPilot(key)) unassignPilot(key);
   save();
   renderPilotRoster();
   renderFormations();
@@ -2503,31 +2553,22 @@ function updatePilotFieldText(i, field, val) {
 }
 
 // Called on onchange (blur/commit) for fields that affect other panels or need re-render
-function updatePilotField(i, field, val) {
-  data.pilotRoster[i][field] = val;
-  if (field === 'status' && val === 'KIA') {
-    (data.forceData.formations || []).forEach(f => {
-      f.rows.forEach(r => {
-        if (r.pilot === data.pilotRoster[i].name) {
-          r.pilot = ''; r.gp = ''; r.spa = '';
+// oldVal is needed for name/callsign: typing has already updated the stored value by the time this runs
+function updatePilotField(i, field, val, oldVal) {
+  const p = data.pilotRoster[i];
+  const isNameField = field === 'name' || field === 'callsign';
+  const oldKey = pilotKey(isNameField && oldVal !== undefined ? { ...p, [field]: oldVal } : p);
+  p[field] = val;
+  const newKey = pilotKey(p);
+  if (isNameField && oldKey !== newKey && !findPilot(oldKey)) {
+    if (newKey) forEachRowOf(oldKey, r => { r.pilot = newKey; });
+    else unassignPilot(oldKey);
+    if (oldKey && data.forceData && data.forceData.co === oldKey) data.forceData.co = newKey;
         }
-      });
-    });
-    renderFormations();
-  }
-  if (['name','skill','spa'].includes(field)) {
-    const p = data.pilotRoster[i];
-    (data.forceData.formations || []).forEach(f => {
-      f.rows.forEach(r => {
-        if (r.pilot === (field === 'name' ? val : p.name) || r.pilot === p.name) {
-          if (field === 'name') r.pilot = val;
-          else if (field === 'skill') r.gp = val;
-          else if (field === 'spa') r.spa = val;
-        }
-      });
-    });
-    renderFormations();
-  }
+        if (field === 'status' && val === 'KIA') unassignPilot(newKey);
+        if (field === 'skill') forEachRowOf(newKey, r => { r.gp = val; });
+        if (field === 'spa') forEachRowOf(newKey, r => { r.spa = val; });
+        if (isNameField || field === 'skill' || field === 'spa' || field === 'status') renderFormations();
   save();
   renderPilotRoster();
   renderCoDropdown();
@@ -2542,6 +2583,7 @@ function updatePilotWounds(i, val) {
   else if (wounds >= 1 && prev === 'Active')   newStatus = 'Wounded';
   else if (wounds === 0 && prev === 'Wounded') newStatus = 'Active';
   data.pilotRoster[i].status = newStatus;
+  if (newStatus !== prev && newStatus === 'KIA') { unassignPilot(pilotKey(data.pilotRoster[i])); renderFormations(); }
   save();
   // Full re-render only when status changes — otherwise just save
   if (newStatus !== prev) {
@@ -2558,8 +2600,8 @@ function renderCoDropdown() {
   sel.innerHTML = `<option value="">— Select CO —</option>` +
     pilots.map(p => {
       const label = [p.rank, p.name, p.callsign ? `"${p.callsign}"` : ''].filter(Boolean).join(' ');
-      const val = p.name || label;
-      return `<option value="${esc(val)}" ${current === val ? 'selected' : ''}>${esc(label || '(Unnamed)')}</option>`;
+      const val = pilotKey(p) || label;
+      return `<option value="${esc(val)}" ${current && (current === val || current === label) ? 'selected' : ''}>${esc(label || '(Unnamed)')}</option>`;
     }).join('');
 }
 
@@ -2594,7 +2636,7 @@ function renderPilotRoster() {
       </div>
       <div style="padding:3px 6px">
         <input type="text" value="${esc(p.name)}" placeholder="Full Name"
-          oninput="updatePilotFieldText(${i},'name',this.value)" onchange="updatePilotField(${i},'name',this.value)"
+          oninput="updatePilotFieldText(${i},'name',this.value)" onchange="updatePilotField(${i},'name',this.value,this.defaultValue)"
           style="width:100%;background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;padding:5px 4px;color:var(--text)">
       </div>
       <div style="padding:3px 6px">
@@ -2604,7 +2646,7 @@ function renderPilotRoster() {
       </div>
       <div style="padding:3px 6px">
         <input type="text" value="${esc(p.callsign)}" placeholder='"Callsign"'
-          oninput="updatePilotFieldText(${i},'callsign',this.value)"
+          oninput="updatePilotFieldText(${i},'callsign',this.value)" onchange="updatePilotField(${i},'callsign',this.value,this.defaultValue)"
           style="width:100%;background:transparent;border:none;font-family:'Share Tech Mono',monospace;font-size:13px;padding:5px 4px;color:var(--text-dim)">
       </div>
       <div style="padding:3px 6px">
@@ -2651,8 +2693,9 @@ function renderPilotRoster() {
 // ─────────────────────────────────────────
 function addJournalEntry() {
   if (!data.journalEntries) data.journalEntries = [];
-  const today = new Date().toISOString().split('T')[0];
-  data.journalEntries.unshift({ id: 'j_' + Date.now(), title: '', date: today, type: 'ic', body: '' });
+  const today = localDateStr();
+  // Match the current filter so the new entry is visible
+  data.journalEntries.unshift({ id: 'j_' + Date.now(), title: '', date: today, type: journalFilter === 'gm' ? 'gm' : 'ic', body: '' });
   save();
   renderJournal();
   setTimeout(() => {
@@ -3391,8 +3434,10 @@ function sendRepairToLog() {
   // Deduct from SP balance
   data.spBalance = (data.spBalance || 0) - totalSP;
 
+  data.repairRows = []; // like the other calculators, so the same repairs can't be charged twice
   save();
   renderLedger();
+  renderRepairRows();
   toast(`${fmt(totalSP)} SP repair cost sent to Campaign Log.`);
 }
 
@@ -3571,27 +3616,25 @@ function sendOmniToLog() {
   if (!data.ledger) data.ledger = [];
   data.ledger.push({ month: '', event: 'Reconfigure Omni Units', cost: '', support: '', cover: '', paid: '', spCost: String(total), spGain: 0 });
 
-  // Update the unit name in all matching formation rows to reflect new configuration
+  // Rename one matching unit per entry (a force can hold several of the same unit)
+  const reconfigured = new Set();
   data.omniRows.forEach(r => {
     if (!r.config || !r.config.trim()) return;
     const newName = r.config.trim();
     const oldName = r.baseName || r.unit;
-    (data.forceData.formations || []).forEach(f => {
-      f.rows.forEach(row => {
-        if (row.unit === oldName) {
+    const row = (data.forceData.formations || []).flatMap(f => f.rows).find(x => x.unit === oldName && !reconfigured.has(x));
+    if (!row) return;
+    reconfigured.add(row);
           row.unit = newName;
-          const pilot = (data.pilotRoster || []).find(p => p.name === row.pilot);
+          const pilot = findPilot(row.pilot);
           if (pilot) pilot.unit = newName;
-        }
-      });
-    });
   });
 
+  data.omniRows = [];
   save();
   renderLedger();
   renderFormations();
   renderPilotRoster();
-  data.omniRows = [];
   renderOmniRows();
   populateOmniUnitSelect();
   toast(`${fmt(total)} SP reconfigure cost sent to Campaign Log.`);
@@ -3769,6 +3812,8 @@ function sendPurchaseToLog() {
     'battle-armor':     'Battle Armor'
   };
 
+  const PURCHASE_LEVEL = { intro: 'Introductory', standard: 'Standard', advanced: 'Advanced', experimental: 'Experimental' };
+
   // Add each purchased unit to the first formation (or create one if none exist)
   if (!data.forceData.formations) data.forceData.formations = [];
   if (!data.forceData.formations.length) {
@@ -3783,7 +3828,7 @@ function sendPurchaseToLog() {
       unitType:   PURCHASE_TYPE_TO_UNIT_TYPE[r.type] || '',
       pilot:      '',
       tons:       r.tons,
-      unitLevel:  '',
+      unitLevel:  PURCHASE_LEVEL[(r.type || '').split('-')[1]] || '',
       bv:         '',
       techBase:   r.tech,
       unitStatus: 'Operational',
@@ -3795,10 +3840,10 @@ function sendPurchaseToLog() {
     });
   });
 
+  data.purchaseRows = [];
   save();
   renderLedger();
   renderFormations();
-  data.purchaseRows = [];
   renderPurchaseRows();
   toast(`${fmt(total)} SP purchase cost sent to Campaign Log. Units added to Force Record.`);
 }
@@ -4296,6 +4341,7 @@ function renderTrainingSkillRows() {
       </div>
     </div>`;
   }).join('');
+  calcTrainingTotal();
 }
 
 function updateTrainingCount(key, val) {
@@ -4384,6 +4430,11 @@ function gistClearStatus() {
   if (el) el.style.display = 'none';
 }
 
+// Accept either a bare Gist ID or a pasted Gist URL
+function cleanGistId(raw) {
+  return String(raw || '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+}
+
 function loadGistCredentials() {
   const token = localStorage.getItem('gistToken') || '';
   const id    = localStorage.getItem('gistId')    || '';
@@ -4395,9 +4446,9 @@ function loadGistCredentials() {
 
 function saveGistCredentials() {
   const token = document.getElementById('gist-token')?.value || '';
-  const id    = document.getElementById('gist-id')?.value    || '';
-  if (token) localStorage.setItem('gistToken', token);
-  if (id)    localStorage.setItem('gistId', id);
+  const id    = cleanGistId(document.getElementById('gist-id')?.value);
+  if (token) localStorage.setItem('gistToken', token); else localStorage.removeItem('gistToken');
+  if (id)    localStorage.setItem('gistId', id);       else localStorage.removeItem('gistId');
 }
 
 function gistTokenChanged() {
@@ -4428,7 +4479,7 @@ async function gistSave() {
 
   save(); // flush to localStorage first
   const payload = JSON.stringify(data, null, 2);
-  const gistId  = document.getElementById('gist-id')?.value?.trim() || '';
+  const gistId  = cleanGistId(document.getElementById('gist-id')?.value);
 
   gistSetStatus('Saving…', false);
   try {
@@ -4472,7 +4523,7 @@ async function gistSave() {
 
 async function gistLoad() {
   const token  = document.getElementById('gist-token')?.value?.trim() || '';
-  const gistId = document.getElementById('gist-id')?.value?.trim()    || '';
+  const gistId = cleanGistId(document.getElementById('gist-id')?.value);
   if (!token)  { gistSetStatus('Enter your Personal Access Token first.', true); return; }
   if (!gistId) { gistSetStatus('Enter a Gist ID to load from.', true); return; }
 
@@ -4494,9 +4545,15 @@ async function gistLoad() {
       gistSetStatus(`File "${GIST_FILENAME}" not found in this Gist.`, true);
       return;
     }
-    const loaded = JSON.parse(file.content);
+    let content = file.content;
+    if (file.truncated) { // GitHub cuts off files over about 1 MB
+      const raw = await fetch(file.raw_url);
+      if (!raw.ok) throw new Error('Could not fetch the full Gist file.');
+      content = await raw.text();
+    }
+    const loaded = JSON.parse(content);
     data = { ...data, ...loaded };
-    localStorage.setItem('btChaosCampaign', JSON.stringify(data));
+    storeItem('btChaosCampaign', JSON.stringify(data));
     renderAll();
     gistSetStatus('✓ Loaded successfully!', false);
     toast('Data loaded from GitHub Gist.');
@@ -4506,7 +4563,7 @@ async function gistLoad() {
 }
 
 function gistOpen() {
-  const gistId = document.getElementById('gist-id')?.value?.trim() || '';
+  const gistId = cleanGistId(document.getElementById('gist-id')?.value);
   if (!gistId) { gistSetStatus('No Gist ID set.', true); return; }
   window.open(`https://gist.github.com/${gistId}`, '_blank');
 }
@@ -4522,7 +4579,7 @@ function loadUnitProfiles() {
   try { return JSON.parse(localStorage.getItem(UNITS_KEY)) || []; } catch(e) { return []; }
 }
 function saveUnitProfiles(profiles) {
-  localStorage.setItem(UNITS_KEY, JSON.stringify(profiles));
+  storeItem(UNITS_KEY, JSON.stringify(profiles));
 }
 function getActiveUnitId() {
   return localStorage.getItem(ACTIVE_UNIT_KEY) || null;
@@ -4719,7 +4776,7 @@ Cancel = Go back`)) return;
     ]}
   };
   data = { ...BLANK, ...JSON.parse(JSON.stringify(target.data)) };
-  localStorage.setItem('btChaosCampaign', JSON.stringify(data));
+  storeItem('btChaosCampaign', JSON.stringify(data));
   setActiveUnitId(id);
   renderAll();
   renderUnitsPage();
@@ -4799,7 +4856,7 @@ function createNewUnit() {
       { label:'Formation 1', rows: Array(4).fill(null).map(()=>({unit:'',unitType:'',pilot:'',tons:'',unitLevel:'',bv:'',techBase:'',unitStatus:'',omni:false,deploy:false,gp:'',adv:'',spa:''})) }
     ]}
   };
-  localStorage.setItem('btChaosCampaign', JSON.stringify(data));
+  storeItem('btChaosCampaign', JSON.stringify(data));
   setActiveUnitId(null);
   renderAll();
   renderUnitsPage();
