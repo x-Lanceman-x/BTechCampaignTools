@@ -1,4 +1,5 @@
-const CACHE_NAME = 'bt-initiative-v1'; // bump this
+const CACHE_PREFIX = 'bt-initiative-'; // keep this the same
+const CACHE_NAME = CACHE_PREFIX + 'v1'; // bump this
 
 self.addEventListener('install', event => {
   self.skipWaiting(); // no pre-caching, let fetch handler build cache naturally
@@ -7,7 +8,8 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      // All the tools share one origin, so only clear this tool's own old caches
+      Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map(k => caches.delete(k)))
     )
   );
   self.clients.claim();
