@@ -41,27 +41,3 @@ Access at: https://x-lanceman-x.github.io/BTechCampaignTools/
 * Import MekBay CSV files to quickly populate your forces
 * Multiple device syncing using GitHub Gists
 
-
--------
-
-## Lanceman's Chaos Campaign Mercenaries Digital Companion Major Update
-
-The CC Mercs Digital Companion has been updated to support new additions from Hot Spots Draconis Reach and add in missing items from Hot Spots Hinterlands.
-
-Major Features:
-
-* Named Pilot cards that track your pilots' progress
-* Redone roster for Nameless Pilots
-* Support for Contract Scale and Track Scale limitations
-* Support for Regular Military Commands
-* Hire a DropShip and upgrade its bays
-* Hiring Hall bonuses
-* The Deployment Area now allows you to "Complete" a deployment, recording the results to the ledger and disbursing combat bonuses and Named Pilot pay
-* New Support Costs tab calculator to support Battlefield Loss Compensation rules changes 
- 
- Quality of Life Improvements:
- 
- * Easily do monthly expenses and travel costs with two new buttons on the Monthly Ledger that takes into account your contract terms and if your unit is at a Hiring Hall
- * A new Verbose Mode option increases the detail recorded in the ledger when Support Cost purchases are made
- 
- Note: if loading a force from the Hinterlands only version, any pilots will be converted to Temporary Named Pilots
