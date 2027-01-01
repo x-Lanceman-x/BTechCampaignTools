@@ -5828,9 +5828,27 @@ function completeDeployment() {
 
   const grossPaid = BONUS_PAY[bonusKey] ?? 0;
 
-  // Clamp pilot pay to available bonus
-  const pilotPay = Math.min(pilotPayRaw, grossPaid);
+  // Find deployed non-temporary Named Pilots, the only pilots eligible for pilot pay
+  const deployedIndices = [];
+  (data.forceData.formations || []).forEach(f => {
+    f.rows.forEach(r => {
+      if (!r.deploy) return;
+      const pi = r.pilotIdx;
+      if (pi === '' || pi === undefined || pi === null) return;
+      const piStr = String(pi);
+      if (piStr.startsWith('n:')) return;
+      const rosterIdx = +piStr;
+      const rp = (data.pilotRoster || [])[rosterIdx];
+      if (!rp) return;
+      const cardIdx = (data.pilotCards || []).findIndex(pc => !pc.temporary && pc.name && rp.name && pc.name.trim() === rp.name.trim());
+      if (cardIdx !== -1 && !deployedIndices.includes(cardIdx)) deployedIndices.push(cardIdx);
+    });
+  });
+
+  // Clamp pilot pay to available bonus; with no eligible pilots the full bonus stays in the ledger
+  const pilotPay = deployedIndices.length ? Math.min(pilotPayRaw, grossPaid) : 0;
   const netPaid  = grossPaid - pilotPay;
+  let pilotRefund = 0;
 
   const bonusLabels = {
     broke:'Broke Contract', noobjectives:'Completed No Objectives', unsuccessful:'Unsuccessful', success:'Success', allobjectives:'All Objectives'
@@ -5844,22 +5862,6 @@ function completeDeployment() {
   // Distribute pilot pay among deployed non-temporary Named Pilots
   // BA Commanders get a half-share; remainder goes to non-BA pilots or back to ledger
   if (pilotPay > 0 && data.pilotCards) {
-    const deployedIndices = [];
-    (data.forceData.formations || []).forEach(f => {
-      f.rows.forEach(r => {
-        if (!r.deploy) return;
-        const pi = r.pilotIdx;
-        if (pi === '' || pi === undefined || pi === null) return;
-        const piStr = String(pi);
-        if (piStr.startsWith('n:')) return;
-        const rosterIdx = +piStr;
-        const rp = (data.pilotRoster || [])[rosterIdx];
-        if (!rp) return;
-        const cardIdx = data.pilotCards.findIndex(pc => !pc.temporary && pc.name && rp.name && pc.name.trim() === rp.name.trim());
-        if (cardIdx !== -1 && !deployedIndices.includes(cardIdx)) deployedIndices.push(cardIdx);
-      });
-    });
-
     const pilotCount = deployedIndices.length;
     if (pilotCount > 0) {
       const nonBAIndices = deployedIndices.filter(idx => data.pilotCards[idx].type !== 'Battle Armor Commander');
@@ -5872,6 +5874,7 @@ function completeDeployment() {
         const totalBAShare = Math.floor(pilotPay / 2);
         const baShare      = Math.floor(totalBAShare / baIndices.length);
         const refund       = pilotPay - baShare * baIndices.length;
+        pilotRefund = refund;
         baIndices.forEach(idx => {
           data.pilotCards[idx].totalSP = (+data.pilotCards[idx].totalSP || 0) + baShare;
         });
@@ -5921,7 +5924,12 @@ function completeDeployment() {
   renderDeployment();
   renderPilotCards();
   renderLedger();
-  const pilotMsg = pilotPay > 0 ? ` ${fmt(pilotPay)} SP distributed to ${(deployedIndices||[]).length} pilot${(deployedIndices||[]).length!==1?'s':''}.` : '';
+  let pilotMsg = '';
+  if (pilotPay > 0) {
+    pilotMsg = ` ${fmt(pilotPay - pilotRefund)} SP distributed to ${deployedIndices.length} pilot${deployedIndices.length!==1?'s':''}${pilotRefund ? `, ${fmt(pilotRefund)} SP refunded to ledger` : ''}.`;
+  } else if (pilotPayRaw > 0 && grossPaid > 0) {
+    pilotMsg = ' No eligible Named Pilots deployed, so no pilot pay was taken.';
+  }
   toast(`Track "${trackName}" completed — ${bonusLabels[bonusKey]} (${netPaid ? fmt(netPaid) + ' SP' : '0 SP'} to ledger).${pilotMsg}`);
 }
 
