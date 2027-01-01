@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'bt-ccmercsv-'; // keep this the same
-const CACHE_NAME = CACHE_PREFIX + '49'; // bump this
+const CACHE_NAME = CACHE_PREFIX + '50'; // bump this
 const START_PAGE = './CCMercsContractSheet.html';
 const OFFLINE_FILES = [START_PAGE, './manifest.json', './Mercs16.png', './Mercs192.png', './Mercs512.png'];
 
