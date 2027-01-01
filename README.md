@@ -8,6 +8,13 @@ Access at: https://x-lanceman-x.github.io/BTechCampaignTools/
 
 ## Features
 
+### Across all Companions
+* Journal feature for notes or your unit's story
+* Track multiple campaigns and switch between them whenever you want
+* Manual data export and import
+* Import MekBay CSV files to quickly populate your forces
+* Multiple device syncing using GitHub Gists
+
 ### Aces Companion
 * Digital version of Aces campaign record sheets with automated calculations to make in-between sortie time easier.
 * Deployment tracker show you how much PV you've committed to a Sortie
@@ -34,10 +41,5 @@ Access at: https://x-lanceman-x.github.io/BTechCampaignTools/
 * Supports two-way and three-way initiative
 * Choose Front Loaded (current rules) or Back Loaded (earlier rules) initiative
 
-### Across all Companions
-* Journal feature for notes or your unit's story
-* Track multiple campaigns and switch between them whenever you want
-* Manual data export and import
-* Import MekBay CSV files to quickly populate your forces
-* Multiple device syncing using GitHub Gists
+
 
