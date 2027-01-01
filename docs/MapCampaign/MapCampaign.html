@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Map Campaign</title>
+<meta name="theme-color" content="#c9a227">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="16x16" href="Campaign16.png">
+<link rel="apple-touch-icon" href="Campaign192.png">
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;600&family=Share+Tech+Mono&family=Rajdhani:wght@500;600;700&display=swap">
+<style>
+  :root{
+    --gold:#c9a227; --gold-light:#e8c84a; --gold-dim:#8f7627;
+    --darker:#080909; --panel:#0e1013; --panel2:#171b20;
+    --border:#2a3040; --border-gold:#4a3a10;
+    --text:#cdd4e0; --text-dim:#8f99ad;
+    --blue:#5aa9ff; --red:#ff5261; --both:#e8c84a;
+    --mono:'Share Tech Mono',ui-monospace,Consolas,monospace;
+    --head:'Oswald','Arial Narrow',sans-serif;
+  }
+  *{box-sizing:border-box;}
+  [hidden]{display:none!important;}
+  html,body{margin:0;height:100%;background:var(--darker);color:var(--text);}
+  body{
+    font:600 15px/1.35 'Rajdhani','Segoe UI',system-ui,sans-serif;
+    display:grid;height:100dvh;
+    grid-template:auto auto minmax(0,1.1fr) minmax(0,1fr) auto / 262px minmax(0,1fr) 300px;
+    grid-template-areas:"top top top" "blue tools red" "blue map red" "key map details" "status status status";
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  button,input,select,textarea{font:inherit;color:inherit;}
+  button{cursor:pointer;}
+  :focus-visible{outline:2px solid var(--gold-light);outline-offset:1px;}
+
+  .btn{background:none;border:1px solid var(--border-gold);color:var(--gold-light);min-height:32px;padding:3px 11px;white-space:nowrap;}
+  .btn:hover:not(:disabled):not([aria-pressed="true"]){border-color:var(--gold);background:rgba(201,162,39,.1);}
+  .btn:disabled{opacity:.35;cursor:default;}
+  .btn[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#120e02;}
+  .btn.danger{border-color:#5a2028;color:#ff8791;}
+  .btn.danger:hover{border-color:var(--red);background:rgba(255,82,97,.1);}
+  .seg{display:flex;}
+  .seg .btn+.btn{margin-left:-1px;}
+  .seg .btn[data-side="blue"][aria-pressed="true"],.seg .btn[data-view="blue"][aria-pressed="true"]{background:var(--blue);border-color:var(--blue);}
+  .seg .btn[data-side="red"][aria-pressed="true"],.seg .btn[data-view="red"][aria-pressed="true"]{background:var(--red);border-color:var(--red);}
+
+  /* ── Top bar ── */
+  .top{grid-area:top;display:flex;align-items:center;gap:10px 18px;padding:8px 14px;border-bottom:1px solid var(--border-gold);flex-wrap:wrap;}
+  .top h1{font:600 20px/1.2 var(--head);color:var(--gold);margin:0;letter-spacing:.02em;}
+  .top .cname{color:var(--text);font-size:17px;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .top .group{display:flex;align-items:center;gap:8px;}
+
+  /* ── Tools ── */
+  .tools{grid-area:tools;display:flex;gap:6px 14px;padding:8px 10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border);}
+  .tools .group{display:flex;gap:4px;align-items:center;}
+  .tools .lbl{color:var(--text-dim);margin-right:2px;}
+
+  /* ── Panels ── */
+  .panel{padding:12px 14px;overflow:auto;min-height:0;min-width:0;background:var(--panel);}
+  .panel h2{font:600 16px/1.2 var(--head);margin:0 0 8px;color:var(--gold);overflow-wrap:anywhere;}
+  .panel h3{font:inherit;font-weight:700;margin:12px 0 4px;color:var(--text-dim);}
+  .panel p{margin:0 0 8px;color:var(--text-dim);}
+  #blue{grid-area:blue;border-right:1px solid var(--border);border-top:2px solid var(--blue);}
+  #red{grid-area:red;border-left:1px solid var(--border);border-top:2px solid var(--red);}
+  #blue h2{color:var(--blue);} #red h2{color:var(--red);}
+  #key{grid-area:key;border-right:1px solid var(--border);border-top:1px solid var(--border-gold);}
+  #details{grid-area:details;border-left:1px solid var(--border);border-top:1px solid var(--border-gold);}
+
+  .rows{list-style:none;margin:0;padding:0;}
+  .rows button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:4px 2px;min-height:32px;}
+  .rows button:hover{background:var(--panel2);}
+  .rows .nm{flex:1;min-width:0;overflow-wrap:anywhere;}
+  .rows .meta{color:var(--text-dim);}
+  .num{font-family:var(--mono);font-weight:400;font-size:14px;}
+  .tok{width:24px;height:24px;flex:none;}
+
+  .terrains{display:grid;grid-template-columns:1fr 1fr;gap:0 4px;}
+  .terrains button,.terrains .k{display:flex;align-items:center;gap:5px;min-height:32px;background:none;border:1px solid transparent;padding:1px 2px;font-size:14px;min-width:0;text-align:left;line-height:1.05;}
+  .terrains button:hover{background:var(--panel2);}
+  .terrains button[aria-pressed="true"]{border-color:var(--gold);background:rgba(201,162,39,.12);color:var(--gold-light);}
+  .terrains svg{width:28px;height:25px;flex:none;}
+  .symbols{display:grid;grid-template-columns:1fr 1fr;gap:0 6px;border-top:1px solid var(--border);margin-top:6px;padding-top:6px;}
+  .symbols div{display:flex;gap:8px;align-items:center;min-height:28px;line-height:1.05;}
+
+  .f{display:block;margin:0 0 8px;}
+  .f>span{display:block;color:var(--text-dim);margin-bottom:2px;}
+  input[type=text],input[type=number],select,textarea{width:100%;background:var(--panel2);border:1px solid var(--border);padding:5px 8px;min-height:34px;border-radius:0;}
+  input:focus,select:focus,textarea:focus{border-color:var(--gold);outline:none;}
+  textarea{resize:vertical;min-height:56px;display:block;}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .card{border-left:2px solid var(--c,var(--gold));padding:2px 0 4px 10px;margin:0 0 14px;}
+  .card .head{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--c);font-weight:700;}
+  .card .head .btn{margin-left:auto;}
+  .addrow{display:flex;gap:6px;flex-wrap:wrap;}
+  .side-blue{--c:var(--blue);} .side-red{--c:var(--red);} .side-both{--c:var(--both);}
+  .note{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)!important;}
+
+  /* ── Map ── */
+  .mapwrap{grid-area:map;position:relative;min-height:0;min-width:0;overflow:hidden;background:var(--darker);}
+  #map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;}
+  #map:focus-visible{outline-offset:-3px;}
+  #map.pan{cursor:grab;} #map.panning{cursor:grabbing;}
+  .scan .mapwrap::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.26) 0 1px,transparent 1px 3px);}
+  .zoom{position:absolute;right:10px;bottom:10px;display:flex;z-index:1;background:var(--darker);}
+  .zoom .btn{min-width:36px;min-height:36px;} .zoom .btn+.btn{margin-left:-1px;}
+  .hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:1;background:var(--darker);border:1px solid var(--gold);color:var(--gold-light);padding:8px 14px;text-align:center;max-width:min(420px,90%);pointer-events:none;}
+
+  .hx{stroke:#55451a;stroke-width:1;}
+  .co{font:7px var(--mono);fill:#a0894a;text-anchor:middle;pointer-events:none;}
+  .gl{fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.5;}
+  .halo{stroke-width:5;opacity:.17;}
+  .tk{fill:var(--darker);stroke:var(--c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;}
+  .tk.halo{fill:none;stroke-width:7;opacity:.28;}
+  .tk.line{fill:none;}
+  .secret{stroke-dasharray:3.5 2.5;}
+  .pts{font:10px var(--mono);fill:var(--c);text-anchor:middle;}
+  .mod{fill:var(--gold-light);} .modn{font:8px var(--mono);fill:#120e02;text-anchor:middle;}
+  #sel{fill:none;stroke:#fff6cf;pointer-events:none;} #hov{fill:rgba(232,200,74,.1);stroke:var(--gold);stroke-width:1.5;pointer-events:none;}
+
+  .status{grid-area:status;display:flex;gap:18px;justify-content:space-between;border-top:1px solid var(--border-gold);padding:4px 14px;font:14px/1.4 var(--mono);color:var(--gold);min-height:28px;}
+  #msg{color:var(--text-dim);text-align:right;}
+  #msg.err{color:var(--red);}
+
+  dialog{background:var(--panel);color:var(--text);border:1px solid var(--gold);padding:18px 20px;width:min(460px,94vw);max-height:92dvh;overflow:auto;}
+  dialog::backdrop{background:rgba(0,0,0,.7);}
+  dialog h2{font:600 19px var(--head);color:var(--gold);margin:0 0 12px;}
+  dialog .foot{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;}
+  dialog .alt{border-top:1px solid var(--border);margin-top:16px;padding-top:12px;display:flex;gap:8px;flex-wrap:wrap;}
+  .check{display:flex;gap:8px;align-items:center;min-height:32px;}
+  .check input{width:17px;height:17px;accent-color:var(--gold);}
+  .err{color:var(--red);}
+
+  @media (max-width:960px){
+    html,body{height:auto;}
+    body{height:auto;grid-template:auto auto min(66dvh,120vw) auto auto auto / 1fr 1fr;
+      grid-template-areas:"top top" "tools tools" "map map" "status status" "key details" "blue red";}
+    .panel{overflow:visible;}
+    .tools,.top{position:static;}
+  }
+  @media (max-width:640px){
+    body{grid-template:auto auto min(62dvh,125vw) auto auto auto auto auto / minmax(0,1fr);
+      grid-template-areas:"top" "tools" "map" "status" "key" "details" "blue" "red";}
+    .btn{min-height:38px;}
+    .panel{border-left:0!important;border-right:0!important;}
+    .top .cname{flex-basis:100%;order:5;}
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+
+<header class="top">
+  <h1>Map Campaign</h1>
+  <div class="cname" id="cname"></div>
+  <div class="group">
+    <span style="color:var(--text-dim)" id="viewLbl">View</span>
+    <div class="seg" role="group" aria-labelledby="viewLbl" id="views">
+      <button class="btn" data-view="gm">GM</button>
+      <button class="btn" data-view="table" title="Only what both players may see">Shared</button>
+      <button class="btn" data-view="blue" title="Shared information plus Blue's private objectives">Blue</button>
+      <button class="btn" data-view="red" title="Shared information plus Red's private objectives">Red</button>
+    </div>
+  </div>
+  <div class="group">
+    <button class="btn" id="setupBtn">Setup</button>
+    <button class="btn" id="exportBtn">Export file</button>
+    <button class="btn" id="importBtn">Import file</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<div class="tools" id="tools" role="toolbar" aria-label="GM tools">
+  <div class="group" id="toolBtns">
+    <button class="btn" data-tool="select" title="Select a hex, or drag to move the map (V)">Select</button>
+    <button class="btn" data-tool="paint" title="Paint the terrain chosen in the map key (P)">Paint</button>
+    <button class="btn" data-tool="fill" title="Fill a connected area of matching terrain (F)">Fill</button>
+    <button class="btn" data-tool="clear" title="Clear terrain (C)">Clear</button>
+  </div>
+  <div class="group" id="brushGrp"><span class="lbl" id="brLbl">Brush</span>
+    <div class="seg" role="group" aria-labelledby="brLbl" id="brush">
+      <button class="btn" data-r="0" title="1 hex">1</button><button class="btn" data-r="1" title="7 hexes">7</button><button class="btn" data-r="2" title="19 hexes">19</button>
+    </div>
+  </div>
+  <div class="group"><span class="lbl">Place</span>
+    <div class="group" id="placeBtns">
+      <button class="btn" data-tool="base" title="Place a home base (B)">Base</button>
+      <button class="btn" data-tool="lz" title="Place a landing zone (L)">Landing zone</button>
+      <button class="btn" data-tool="obj" title="Place an objective (O)">Objective</button>
+    </div>
+  </div>
+  <div class="group" id="sideGrp"><span class="lbl" id="sdLbl">For</span>
+    <div class="seg" role="group" aria-labelledby="sdLbl" id="side">
+      <button class="btn" data-side="blue">Blue</button><button class="btn" data-side="red">Red</button><button class="btn" data-side="both">Both</button>
+    </div>
+  </div>
+  <div class="group"><button class="btn" id="undo" title="Ctrl+Z">Undo</button><button class="btn" id="redo" title="Ctrl+Y">Redo</button></div>
+</div>
+
+<section class="panel" id="blue" aria-label="Blue force"></section>
+<section class="panel" id="key" aria-label="Map key"></section>
+<main class="mapwrap">
+  <svg id="map" tabindex="0" role="application" aria-label="Campaign hex map. Arrow keys move the selection, Enter uses the current tool." aria-describedby="readout">
+    <g id="world"><g id="hexes"></g><path id="hov" hidden/><g id="sites"></g><g id="sel" hidden></g></g>
+  </svg>
+  <div class="hint" id="hint" hidden>Choose a terrain in the map key, then drag across the map to paint. Use Setup to change the map size.</div>
+  <div class="zoom"><button class="btn" id="zout" aria-label="Zoom out">−</button><button class="btn" id="zfit">Fit</button><button class="btn" id="zin" aria-label="Zoom in">+</button></div>
+</main>
+<section class="panel" id="red" aria-label="Red force"></section>
+<section class="panel" id="details" aria-label="Hex details"></section>
+<footer class="status"><span id="readout"></span><span id="msg" role="status"></span></footer>
+
+<dialog id="setup" aria-labelledby="setupH">
+  <form method="dialog" id="setupForm">
+    <h2 id="setupH">Campaign setup</h2>
+    <label class="f"><span>Campaign name</span><input type="text" id="sName" maxlength="80"></label>
+    <div class="two">
+      <label class="f"><span>Blue player</span><input type="text" id="sBlue" maxlength="40"></label>
+      <label class="f"><span>Red player</span><input type="text" id="sRed" maxlength="40"></label>
+      <label class="f"><span>Hexes wide</span><input type="number" id="sCols" min="4" max="40" required></label>
+      <label class="f"><span>Hexes high</span><input type="number" id="sRows" min="4" max="40" required></label>
+    </div>
+    <p style="margin:0 0 8px;color:var(--text-dim)">New hexes are added to the right and bottom. Shrinking removes them from the same edges.</p>
+    <label class="f"><span>Briefing, shown to both players</span><textarea id="sBrief" maxlength="4000"></textarea></label>
+    <label class="f"><span>GM notes, hidden from players</span><textarea id="sGm" maxlength="4000"></textarea></label>
+    <label class="check"><input type="checkbox" id="sScan"> Show scanlines on the map</label>
+    <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn" value="ok" aria-pressed="true" id="sSave">Save setup</button></div>
+    <div class="alt"><button type="button" class="btn danger" id="newBtn">New campaign</button><button type="button" class="btn" id="sampleBtn">Load sample map</button></div>
+  </form>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+
+// ─────────────────────────────────────────
+// TERRAIN — "table" is the Map Selector table number
+// ─────────────────────────────────────────
+const TERRAIN = {
+  grass:     {name:'Grasslands', table:1,  color:'#7fbf5a', d:'M-14 5l3-8 3 8M-3-3l3-8 3 8M7 6l3-8 3 8M-3 10l3-7 3 7'},
+  hills:     {name:'Hills',      table:2,  color:'#c9a227', d:'M-17 8q7-17 14 0M-6 2q9-20 20 6'},
+  mountains: {name:'Mountains',  table:3,  color:'#d9dde6', d:'M-17 10L-6-11 1 3 7-5 17 10M-11-2l4 3 4-4'},
+  desert:    {name:'Desert',     table:4,  color:'#e8b45a', d:'M-16-4q8-8 16 0t16 0M-16 7q8-8 16 0t16 0'},
+  wetlands:  {name:'Wetlands',   table:5,  color:'#3fb8a0', d:'M-15 10h11M1 10h13M-9 10V-4M-9 1l-5-6M-9 1l5-6M7 10V-6M7-1l-5-6M7-1l5-6'},
+  wooded:    {name:'Wooded',     table:6,  color:'#2ecc71', d:'M-8 11V6M-15 6L-8-10-1 6zM8 11V7M2 7L8-5 14 7z'},
+  industrial:{name:'Light industrial', table:7, color:'#a8b0bf', d:'M-15 10V-3l8 5V-3l8 5V-10h6V10z'},
+  alien:     {name:'Alien',      table:8,  color:'#c77dff', d:'M-6 10L-12-1l6-10L0-1zM-12-1H0M7 10L2 4l5-9 5 9zM2 4h10'},
+  savannah:  {name:'Savannah',   table:9,  color:'#b9b04a', d:'M0 10V-3M0 3l5-6M-12-3l5-6h13l6 6zM-14 10h28'},
+  urban:     {name:'Urban',      table:10, color:'#f0e2b0', d:'M-14 10V-2h8M-6 10V-11H3V10M3-5H13V10M-16 10H15M-3-6h3M-3-1h3M-3 4h3M7 0h3M7 5h3M-11 3h2'},
+  water:     {name:'Water',      table:0,  color:'#3a6a96', d:'M-15-4q3.75-5 7.5 0t7.5 0 7.5 0 7.5 0M-15 5q3.75-5 7.5 0t7.5 0 7.5 0 7.5 0'},
+  impass:    {name:'Impassable', table:0,  color:'#79808f', d:'M-11-11L11 11M11-11L-11 11'}
+};
+const KINDS = {
+  base:{name:'Home base',    both:'Neutral',     d:'M-10 8V-8h5v4h3v-4h4v4h3v-4h5V8z'},
+  lz:  {name:'Landing zone', both:'Either side', d:'M-10-9H10L0 10z'},
+  obj: {name:'Objective',    both:'Both sides',  d:'M0-12L12 0 0 12-12 0z'}
+};
+const SIDES = ['blue','red'];
+const sideName = s => doc.sides[s].name || (s === 'blue' ? 'Blue' : 'Red');
+const sideLabel = (s, kind) => s === 'both' ? KINDS[kind].both : sideName(s);
+
+// ─────────────────────────────────────────
+// CAMPAIGN DATA
+// ─────────────────────────────────────────
+const STORE = 'btMapCampaign', PREFS = 'btMapCampaignPrefs', FORMAT = 'bt-map-campaign', VERSION = 1;
+const MIN = 4, MAX = 40;
+const uid = () => Math.random().toString(36).slice(2, 10);
+const keyOf = (c, r) => String(c).padStart(2,'0') + String(r).padStart(2,'0');
+const colRow = k => [+k.slice(0,2), +k.slice(2)];
+const inMap = (c, r, m = doc.map) => c >= 1 && r >= 1 && c <= m.cols && r <= m.rows;
+
+function blank(){
+  return {format:FORMAT, version:VERSION, id:uid(), name:'New campaign', briefing:'', gmNotes:'',
+    map:{cols:16, rows:17, hexes:{}},   // hexes: {"0101":{t:"wooded", mods:[{id,name,notes}]}}
+    sites:[],                            // {id, kind, side, hex, name, notes, points, vis:"all"|"side"|"gm"}
+    sides:{blue:{name:'', formations:[]}, red:{name:'', formations:[]}},
+    log:[]};
+}
+
+// Rebuild anything loaded from a file or storage so only expected values get through
+function clean(raw){
+  if (!raw || typeof raw !== 'object' || raw.format !== FORMAT) throw new Error('This is not a Map Campaign file.');
+  if (+raw.version > VERSION) throw new Error('This file was made with a newer version of Map Campaign. Reload the app and try again.');
+  const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  const size = (v, d) => Math.min(MAX, Math.max(MIN, Math.round(+v) || d));
+  const arr = v => Array.isArray(v) ? v : [];
+  const out = blank(), m = raw.map || {};
+  out.id = str(raw.id, 40) || out.id;
+  out.name = str(raw.name, 80) || 'Untitled campaign';
+  out.briefing = str(raw.briefing, 4000); out.gmNotes = str(raw.gmNotes, 4000);
+  out.map.cols = size(m.cols, 16); out.map.rows = size(m.rows, 17);
+  const okKey = k => /^\d{4}$/.test(k) && inMap(...colRow(k), out.map);
+  for (const [k, v] of Object.entries(m.hexes || {})){
+    if (!okKey(k) || !v) continue;
+    const h = {};
+    if (Object.hasOwn(TERRAIN, v.t)) h.t = v.t;
+    const mods = arr(v.mods).slice(0, 20).map(x => ({id:uid(), name:str(x && x.name, 60), notes:str(x && x.notes, 1000)}));
+    if (mods.length) h.mods = mods;
+    if (h.t || h.mods) out.map.hexes[k] = h;
+  }
+  out.sites = arr(raw.sites).filter(s => s && Object.hasOwn(KINDS, s.kind) && okKey(String(s.hex))).slice(0, 500).map(s => newSite(s.kind, ['blue','red','both'].includes(s.side) ? s.side : 'both', String(s.hex), {
+    name:str(s.name, 60), notes:str(s.notes, 2000), points:points(s.points), vis:['all','side','gm'].includes(s.vis) ? s.vis : 'all'}));
+  for (const s of SIDES){
+    const r = (raw.sides || {})[s] || {};
+    out.sides[s].name = str(r.name, 40);
+    out.sides[s].formations = arr(r.formations);
+  }
+  out.log = arr(raw.log);
+  return out;
+}
+const points = v => v === '' || v == null || isNaN(+v) ? '' : Math.min(999, Math.max(0, Math.round(+v)));
+function newSite(kind, side, hex, extra){
+  return {id:uid(), kind, side, hex, name:'', notes:'', points:'', vis:'all', ...extra};
+}
+const siteName = s => s.name || KINDS[s.kind].name;
+
+let doc = blank(), firstRun = true;
+let prefs = {scan:true, view:'gm'};
+try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS)) || {}); } catch(e){}
+if (!['gm','table','blue','red'].includes(prefs.view)) prefs.view = 'gm';
+let loadError = '', saved = null;
+try {
+  saved = localStorage.getItem(STORE);
+  if (saved){ doc = clean(JSON.parse(saved)); firstRun = false; }
+} catch(e){
+  if (saved) loadError = 'The saved campaign could not be read, so a new one was started. The unreadable copy was kept in this browser.';
+  try { if (saved) localStorage.setItem(STORE + 'Unreadable', saved); } catch(e2){}
+}
+
+function save(){
+  try { localStorage.setItem(STORE, JSON.stringify(doc)); }
+  catch(e){ say('This browser could not save the campaign. Export a file to keep your work.', true); }
+}
+function savePrefs(){ try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch(e){} }
+
+// ── Undo: each entry is the whole campaign before a change ──
+const undoStack = [], redoStack = [];
+function push(before){
+  if (before === JSON.stringify(doc)) return false;
+  undoStack.push(before); if (undoStack.length > 100) undoStack.shift();
+  redoStack.length = 0; save(); syncTools(); return true;
+}
+function commit(fn){ const b = JSON.stringify(doc); fn(); return push(b); }
+function step(from, to){
+  if (!from.length) return;
+  to.push(JSON.stringify(doc));
+  doc = JSON.parse(from.pop());
+  if (selKey && !inMap(...colRow(selKey))) selKey = null;
+  save(); renderAll();
+}
+
+// ── The one place that decides what a viewer may see. ──
+// Double-blind play would extend this to formations.
+function canSee(site, view = prefs.view){
+  if (view === 'gm' || site.vis === 'all') return true;
+  if (site.vis === 'gm') return false;
+  return site.side === view;
+}
+const isGM = () => prefs.view === 'gm';
+
+// ─────────────────────────────────────────
+// HEX GEOMETRY — flat-topped, numbered like a mapsheet, even columns half a hex lower
+// ─────────────────────────────────────────
+const R = 30, H = Math.sqrt(3) * R;
+const center = (c, r) => [R + (c - 1) * 1.5 * R, H/2 + (r - 1) * H + (c % 2 ? 0 : H/2)];
+const corners = (s = 1) => [0,1,2,3,4,5].map(i => [R*s*Math.cos(i*Math.PI/3), R*s*Math.sin(i*Math.PI/3)]);
+const hexPath = s => 'M' + corners(s).map(p => p.map(n => n.toFixed(2)).join(' ')).join('L') + 'z';
+const HEX = hexPath(1);
+const mapSize = () => [(doc.map.cols - 1) * 1.5 * R + 2 * R, (doc.map.rows + .5) * H];
+const cube = (c, r) => { const q = c - 1; return [q, r - 1 - (q - (q & 1)) / 2]; };
+function dist(c1, r1, c2, r2){
+  const [q1, a1] = cube(c1, r1), [q2, a2] = cube(c2, r2), dq = q1 - q2, dr = a1 - a2;
+  return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
+}
+function within(c, r, n){
+  const out = [];
+  for (let x = c - n; x <= c + n; x++) for (let y = r - n - 1; y <= r + n + 1; y++)
+    if (inMap(x, y) && dist(c, r, x, y) <= n) out.push(keyOf(x, y));
+  return out;
+}
+function hexAt(x, y){
+  let best = null, bd = R * R;
+  const c0 = Math.round((x - R) / (1.5 * R)) + 1;
+  for (let c = c0 - 1; c <= c0 + 1; c++){
+    const r0 = Math.round((y - H/2 - (c % 2 ? 0 : H/2)) / H) + 1;
+    for (let r = r0 - 1; r <= r0 + 1; r++){
+      if (!inMap(c, r)) continue;
+      const [cx, cy] = center(c, r), d = (cx-x)**2 + (cy-y)**2;
+      if (d < bd){ bd = d; best = keyOf(c, r); }
+    }
+  }
+  return best;
+}
+
+// ─────────────────────────────────────────
+// DRAWING
+// ─────────────────────────────────────────
+function el(tag, attrs, ...kids){
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  n.append(...kids); return n;
+}
+function h(tag, props, ...kids){
+  const n = document.createElement(tag);
+  for (const k in props || {}){
+    if (k.startsWith('on')) n.addEventListener(k.slice(2), props[k]);
+    else if (k in n && k !== 'list') n[k] = props[k];
+    else n.setAttribute(k, props[k]);
+  }
+  n.append(...kids.flat().filter(x => x != null && x !== false)); return n;
+}
+// Each line is drawn twice, wide and faint under thin and bright, to glow like a vector monitor
+for (const [id, t] of Object.entries(TERRAIN))
+  $('defs').append(el('symbol', {id:'t-' + id, overflow:'visible'}, el('path', {d:t.d, class:'gl halo'}), el('path', {d:t.d, class:'gl'})));
+
+function token(s){
+  const g = el('g', {class:'side-' + s.side}), d = KINDS[s.kind].d, secret = s.vis !== 'all' ? ' secret' : '';
+  g.append(el('path', {d, class:'tk halo'}), el('path', {d, class:'tk' + secret}));
+  if (s.kind === 'obj'){
+    if (s.points !== '') { const t = el('text', {class:'pts', y:3.6}); t.textContent = s.points; g.append(t); }
+    else g.append(el('circle', {r:2, class:'tk'}));
+  }
+  return g;
+}
+const icon = s => el('svg', {viewBox:'-15 -15 30 30', class:'tok', 'aria-hidden':'true'}, token(s));
+
+const hexEls = new Map();
+function buildHexes(){
+  hexEls.clear();
+  const frag = document.createDocumentFragment();
+  for (let c = 1; c <= doc.map.cols; c++) for (let r = 1; r <= doc.map.rows; r++){
+    const k = keyOf(c, r), [x, y] = center(c, r), g = el('g', {transform:`translate(${x} ${y.toFixed(2)})`});
+    hexEls.set(k, g); paintHex(k); frag.append(g);
+  }
+  $('hexes').replaceChildren(frag);
+}
+function paintHex(k){
+  const g = hexEls.get(k), hx = doc.map.hexes[k] || {}, t = TERRAIN[hx.t];
+  const p = el('path', {d:HEX, class:'hx', fill:t ? t.color : '#000', 'fill-opacity':t ? .09 : 0});
+  const co = el('text', {class:'co', y:-17}); co.textContent = k;
+  g.replaceChildren(p);
+  if (t) g.append(el('use', {href:'#t-' + hx.t, y:3, style:`color:${t.color}`}));
+  g.append(co);
+  if (hx.mods){
+    const n = el('text', {class:'modn', x:18, y:-7.5}); n.textContent = hx.mods.length;
+    g.append(el('path', {d:'M18-18l6 11H12z', class:'mod', transform:'translate(0 1)'}), n);
+  }
+}
+function renderSites(){
+  const by = {};
+  doc.sites.filter(s => canSee(s)).forEach(s => (by[s.hex] ||= []).push(s));
+  const frag = document.createDocumentFragment();
+  for (const k in by){
+    const [x, y] = center(...colRow(k)), list = by[k], n = list.length;
+    const spots = n === 1 ? [[0,4,1.35]] : n === 2 ? [[-12,3,.9],[12,3,.9]] : [[-11,-4,.68],[11,-4,.68],[0,12,.68]];
+    list.slice(0, 3).forEach((s, i) => {
+      const [dx, dy, sc] = spots[i], g = token(s);
+      g.setAttribute('transform', `translate(${x + dx} ${y + dy}) scale(${sc})`); frag.append(g);
+    });
+    if (n > 3){ const t = el('text', {class:'pts side-both', x:x, y:y + 1}); t.textContent = '+' + (n - 3); frag.append(t); }
+  }
+  $('sites').replaceChildren(frag);
+}
+
+let selKey = null, hovKey = null;
+function renderSel(){
+  const s = $('sel'); s.toggleAttribute('hidden', !selKey);
+  if (selKey){
+    s.setAttribute('transform', `translate(${center(...colRow(selKey)).join(' ')})`);
+    s.replaceChildren(el('path', {d:HEX, 'stroke-width':8, opacity:.22}), el('path', {d:HEX, 'stroke-width':2}),
+      ...corners().map(([cx, cy]) => el('circle', {cx, cy, r:2.2, fill:'#fff6cf', stroke:'none'})));
+  }
+}
+function renderHover(){
+  const p = $('hov'), radius = ['paint','clear'].includes(tool) && isGM() ? brush : 0;
+  p.toggleAttribute('hidden', !hovKey);
+  if (hovKey) p.setAttribute('d', within(...colRow(hovKey), radius).map(k => {
+    const [x, y] = center(...colRow(k)); return 'M' + corners().map(([a, b]) => (a+x).toFixed(1) + ' ' + (b+y).toFixed(1)).join('L') + 'z';
+  }).join(''));
+  const k = hovKey || selKey, hx = k && doc.map.hexes[k];
+  $('readout').textContent = k ? `${k} ${hx && hx.t ? TERRAIN[hx.t].name : 'No terrain set'}` : `${doc.map.cols} × ${doc.map.rows} hexes`;
+}
+
+function hexIcon(id){
+  const t = TERRAIN[id];
+  return el('svg', {viewBox:'-31 -27 62 54', 'aria-hidden':'true'},
+    el('path', {d:HEX, fill:t.color, 'fill-opacity':.1, stroke:'#55451a', 'stroke-width':2}), el('use', {href:'#t-' + id, style:`color:${t.color}`}));
+}
+function renderKey(){
+  const gm = isGM();
+  $('key').replaceChildren(h('h2', {}, 'Map key'),
+    h('div', {className:'terrains'}, Object.entries(TERRAIN).map(([id, t]) => gm
+      ? h('button', {type:'button', 'aria-pressed':String(terrain === id), title:'Paint ' + t.name.toLowerCase(), onclick(){
+          terrain = id; if (!['paint','fill'].includes(tool)) tool = 'paint';
+          syncTools(); document.querySelectorAll('.terrains button').forEach(b => b.setAttribute('aria-pressed', String(b === this)));
+        }}, hexIcon(id), t.name)
+      : h('div', {className:'k'}, hexIcon(id), t.name))),
+    h('div', {className:'symbols'},
+      Object.entries(KINDS).map(([kind, k]) => h('div', {}, icon({kind, side:'both', vis:'all', points:''}), k.name)),
+      h('div', {}, el('svg', {viewBox:'-15 -15 30 30', class:'tok', 'aria-hidden':'true'}, el('path', {d:'M0-9l10 18h-20z', class:'mod'})), 'Modifier'),
+      gm && h('div', {style:'grid-column:1/-1'}, icon({kind:'obj', side:'both', vis:'gm', points:''}), 'Dashed: hidden from someone')));
+}
+
+function renderSide(s){
+  const mine = doc.sites.filter(x => canSee(x) && (x.side === s || x.side === 'both'));
+  const list = (kind, title) => {
+    const xs = mine.filter(x => x.kind === kind);
+    return xs.length ? [h('h3', {}, title), h('ul', {className:'rows'}, xs.map(x => h('li', {}, h('button', {type:'button', onclick(){ select(x.hex, true); }},
+      icon(x), h('span', {className:'nm'}, siteName(x), x.vis !== 'all' && h('span', {className:'meta'}, x.vis === 'gm' ? ' (GM only)' : ' (private)')), h('span', {className:'num meta'}, x.hex)))))] : [];
+  };
+  $(s).replaceChildren(h('h2', {}, sideName(s)),
+    h('h3', {style:'margin-top:0'}, 'Formations'), h('p', {}, 'None yet. Formations and force import are coming in the next version.'),
+    ...list('base', 'Home bases'), ...list('lz', 'Landing zones'), ...list('obj', 'Objectives'));
+  if (!mine.length && isGM()) $(s).append(h('p', {}, 'Use the Place tools to give this side a base, landing zones and objectives.'));
+}
+
+// ── Hex details ──
+// Text edits don't redraw this panel, so moving between fields keeps focus
+function afterEdit(redraw){ renderSites(); SIDES.forEach(renderSide); if (selKey && hexEls.has(selKey)) paintHex(selKey); renderHover(); if (redraw) renderDetails(); }
+function field(label, input){ return h('label', {className:'f'}, h('span', {}, label), input); }
+function textField(label, get, set, max, area){
+  return field(label, h(area ? 'textarea' : 'input', {...(area ? {} : {type:'text'}), value:get(), maxLength:max, onchange(){ commit(() => set(this.value.trim())); afterEdit(false); }}));
+}
+function pick(label, value, opts, set){
+  return field(label, h('select', {onchange(){ commit(() => set(this.value)); afterEdit(true); }}, opts.map(([v, t]) => h('option', {value:v, selected:v === value}, t))));
+}
+const siteById = id => doc.sites.find(s => s.id === id);
+
+function siteCard(s){
+  const id = s.id, S = () => siteById(id) || {}, title = KINDS[s.kind].name;
+  if (!isGM()) return h('div', {className:'card side-' + s.side},
+    h('div', {className:'head'}, icon(s), siteName(s)),
+    h('p', {}, `${title}, ${sideLabel(s.side, s.kind)}${s.points !== '' ? `, ${s.points} point${s.points === 1 ? '' : 's'}` : ''}`),
+    s.notes && h('p', {className:'note'}, s.notes));
+  const hexInput = h('input', {type:'text', value:s.hex, maxLength:4, inputMode:'numeric', onchange(){
+    const v = this.value.trim();
+    if (!/^\d{4}$/.test(v) || !inMap(...colRow(v))){ say(`There is no hex ${v || 'with a blank number'} on this map.`, true); this.value = S().hex; return; }
+    commit(() => { S().hex = v; }); select(v, true); renderSites(); SIDES.forEach(renderSide);
+  }});
+  return h('div', {className:'card side-' + s.side},
+    h('div', {className:'head'}, icon(s), title, h('button', {type:'button', className:'btn danger', onclick(){
+      commit(() => { doc.sites = doc.sites.filter(x => x.id !== id); }); afterEdit(true); say(`${title} removed. Undo brings it back.`);
+    }}, 'Remove')),
+    textField('Name', () => s.name, v => { S().name = v; }, 60),
+    h('div', {className:'two'},
+      pick(s.kind === 'base' ? 'Owner' : 'For', s.side, [...SIDES.map(x => [x, sideName(x)]), ['both', KINDS[s.kind].both]], v => { S().side = v; if (v === 'both' && S().vis === 'side') S().vis = 'gm'; }),
+      field('Hex', hexInput)),
+    s.kind === 'obj' && h('div', {className:'two'},
+      field('Points', h('input', {type:'number', min:0, max:999, value:s.points, onchange(){ commit(() => { S().points = points(this.value); }); this.value = S().points; afterEdit(false); }})),
+      pick('Seen by', s.vis, [['all','Both players'], ...(s.side === 'both' ? [] : [['side', `Only ${sideName(s.side)}`]]), ['gm','Only the GM']], v => { S().vis = v; })),
+    textField(s.kind === 'obj' ? 'What the player must do' : 'Notes', () => s.notes, v => { S().notes = v; }, 2000, true));
+}
+function modCard(k, m){
+  const id = m.id, M = () => ((doc.map.hexes[k] || {}).mods || []).find(x => x.id === id) || {};
+  if (!isGM()) return h('div', {className:'card'}, h('div', {className:'head', style:'--c:var(--gold-light)'}, m.name || 'Modifier'), m.notes && h('p', {className:'note'}, m.notes));
+  return h('div', {className:'card'},
+    h('div', {className:'head', style:'--c:var(--gold-light)'}, 'Modifier', h('button', {type:'button', className:'btn danger', onclick(){
+      commit(() => { const hx = doc.map.hexes[k]; hx.mods = hx.mods.filter(x => x.id !== id); if (!hx.mods.length) delete hx.mods; if (!hx.t && !hx.mods) delete doc.map.hexes[k]; });
+      afterEdit(true); say('Modifier removed. Undo brings it back.');
+    }}, 'Remove')),
+    textField('Name', () => m.name, v => { M().name = v; }, 60),
+    textField('Effect', () => m.notes, v => { M().notes = v; }, 1000, true));
+}
+function setTerrain(k, t){
+  const hx = doc.map.hexes[k] || {};
+  if (t) hx.t = t; else delete hx.t;
+  if (hx.t || hx.mods) doc.map.hexes[k] = hx; else delete doc.map.hexes[k];
+}
+function renderDetails(){
+  const box = $('details'), k = selKey, gm = isGM();
+  if (!k){
+    box.replaceChildren(h('h2', {}, doc.briefing || (gm && doc.gmNotes) ? 'Briefing' : 'Hex details'),
+      doc.briefing && h('p', {className:'note'}, doc.briefing) || '',
+      gm && doc.gmNotes ? h('h3', {}, 'GM notes') : '', gm && doc.gmNotes ? h('p', {className:'note'}, doc.gmNotes) : '',
+      h('p', {}, gm ? 'Use Select and choose a hex to see or edit it.' : 'Choose a hex to see what is there.'));
+    return;
+  }
+  const hx = doc.map.hexes[k] || {}, t = TERRAIN[hx.t], sites = doc.sites.filter(s => s.hex === k && canSee(s));
+  const out = [h('h2', {}, 'Hex ', h('span', {className:'num', style:'font-size:17px'}, k))];
+  if (gm) out.push(pick('Terrain', hx.t || '', [['','Not set'], ...Object.entries(TERRAIN).map(([id, x]) => [id, x.name])], v => setTerrain(k, v)));
+  out.push(h('p', {}, (gm ? '' : t ? t.name + '. ' : 'No terrain set. ') + (t ? t.table ? `Battles here use Map Selector table ${t.table}.` : 'No Map Selector table for this terrain.' : '')));
+  out.push(...sites.map(siteCard), ...(hx.mods || []).map(m => modCard(k, m)));
+  if (gm) out.push(h('h3', {}, 'Add to this hex'), h('div', {className:'addrow'},
+    Object.entries(KINDS).map(([kind, x]) => h('button', {type:'button', className:'btn', onclick(){ commit(() => doc.sites.push(newSite(kind, side, k))); afterEdit(true); }}, x.name)),
+    h('button', {type:'button', className:'btn', onclick(){
+      commit(() => { const q = doc.map.hexes[k] ||= {}; (q.mods ||= []).push({id:uid(), name:'', notes:''}); }); afterEdit(true);
+    }}, 'Modifier')));
+  box.replaceChildren(...out);
+}
+
+// ─────────────────────────────────────────
+// TOOLS
+// ─────────────────────────────────────────
+let tool = firstRun ? 'paint' : 'select', terrain = 'grass', brush = 0, side = 'blue';
+const pressed = (root, attr, val) => root.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
+function activeTool(){ return isGM() ? tool : 'select'; }
+function syncTools(){
+  $('tools').hidden = !isGM();
+  pressed($('toolBtns'), 'tool', tool); pressed($('placeBtns'), 'tool', tool);
+  pressed($('brush'), 'r', brush); pressed($('side'), 'side', side); pressed($('views'), 'view', prefs.view);
+  $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length;
+  $('map').classList.toggle('pan', activeTool() === 'select');
+  $('hint').hidden = !(isGM() && !Object.keys(doc.map.hexes).length && !doc.sites.length);
+}
+function setTool(t){ tool = t; syncTools(); renderHover(); }
+function bindSeg(id, fn){ $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) fn(b.dataset); }); }
+bindSeg('toolBtns', d => setTool(d.tool)); bindSeg('placeBtns', d => setTool(d.tool));
+bindSeg('brush', d => { brush = +d.r; if (!['paint','clear'].includes(tool)) tool = 'paint'; syncTools(); });
+bindSeg('side', d => { side = d.side; syncTools(); });
+bindSeg('views', d => { prefs.view = d.view; savePrefs(); renderAll(); });
+$('undo').onclick = () => step(undoStack, redoStack); $('redo').onclick = () => step(redoStack, undoStack);
+
+function select(k, reveal){
+  selKey = k; renderSel(); renderDetails(); renderHover();
+  if (reveal && k){
+    const [x, y] = center(...colRow(k)), b = $('map').getBoundingClientRect(), px = x*view.z + view.x, py = y*view.z + view.y, m = R * view.z;
+    if (px < m || py < m || px > b.width - m || py > b.height - m){ view.x = b.width/2 - x*view.z; view.y = b.height/2 - y*view.z; applyView(); }
+  }
+}
+function flood(k, t){
+  const from = (doc.map.hexes[k] || {}).t, seen = new Set([k]), todo = [k];
+  if (from === t) return;
+  while (todo.length){
+    const cur = todo.pop(); setTerrain(cur, t); paintHex(cur);
+    for (const n of within(...colRow(cur), 1)) if (!seen.has(n) && (doc.map.hexes[n] || {}).t === from){ seen.add(n); todo.push(n); }
+  }
+}
+function dab(k){
+  const t = tool === 'clear' ? null : terrain;
+  for (const x of within(...colRow(k), brush)){ setTerrain(x, t); paintHex(x); }
+}
+function useTool(k){           // single use, from a click or the keyboard
+  const t = activeTool();
+  if (t === 'select') return select(k === selKey ? null : k);
+  if (t === 'paint' || t === 'clear') commit(() => dab(k));
+  else if (t === 'fill') commit(() => flood(k, terrain));
+  else {
+    if (!doc.sites.some(s => s.hex === k && s.kind === t && s.side === side)){
+      commit(() => doc.sites.push(newSite(t, side, k)));
+      say(`${KINDS[t].name} placed in ${k}. Edit it in the hex details.`);
+    }
+    renderSites(); SIDES.forEach(renderSide); return select(k);
+  }
+  if (k === selKey || t === 'fill') renderDetails();
+  renderHover();
+}
+
+// ─────────────────────────────────────────
+// PAN, ZOOM, POINTER AND KEYBOARD
+// ─────────────────────────────────────────
+const map = $('map'), view = {x:0, y:0, z:1};
+let fitted = true;
+const applyView = () => $('world').setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.z})`);
+function fit(){
+  const b = map.getBoundingClientRect(), [w, ht] = mapSize(), pad = 12;
+  if (!b.width) return;
+  view.z = Math.min((b.width - pad*2) / w, (b.height - pad*2) / ht);
+  view.x = (b.width - w*view.z) / 2; view.y = (b.height - ht*view.z) / 2; fitted = true; applyView();
+}
+function zoomAt(f, px, py){
+  const z = Math.min(5, Math.max(.15, view.z * f)); f = z / view.z;
+  view.x = px - (px - view.x) * f; view.y = py - (py - view.y) * f; view.z = z; fitted = false; applyView();
+}
+const local = e => { const b = map.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+const pickHex = ([x, y]) => hexAt((x - view.x) / view.z, (y - view.y) / view.z);
+const ptrs = new Map();
+let drag = null;   // {mode:'pan'|'stroke'|'tap'|'pinch', ...}
+
+map.addEventListener('pointerdown', e => {
+  if (e.button > 1) return;
+  e.preventDefault(); map.focus({preventScroll:true});
+  const p = local(e); ptrs.set(e.pointerId, p);
+  try { map.setPointerCapture(e.pointerId); } catch(err){}
+  if (ptrs.size === 2){
+    // A second finger turns a stroke into a pinch, so take back what the first finger painted
+    if (drag && drag.mode === 'stroke'){ doc = JSON.parse(drag.before); drag.touched.forEach(paintHex); }
+    drag = {mode:'pinch'}; hovKey = null; renderHover(); return;
+  }
+  const t = activeTool(), k = pickHex(p);
+  if (e.button === 1 || spaceDown || t === 'select') drag = {mode:'pan', start:p, k, tap:e.button === 0 && !spaceDown};
+  else if (t === 'paint' || t === 'clear'){
+    drag = {mode:'stroke', before:JSON.stringify(doc), last:p, touched:new Set()};
+    strokeTo(p);
+  } else drag = {mode:'tap', k, start:p};
+});
+function strokeTo(p){
+  const [x0, y0] = drag.last, n = Math.max(1, Math.ceil(Math.hypot(p[0]-x0, p[1]-y0) / (R * view.z * .6)));
+  for (let i = 1; i <= n; i++){
+    const k = pickHex([x0 + (p[0]-x0)*i/n, y0 + (p[1]-y0)*i/n]);
+    if (k && k !== drag.k){ drag.k = k; within(...colRow(k), brush).forEach(x => drag.touched.add(x)); dab(k); }
+  }
+  drag.last = p;
+}
+map.addEventListener('pointermove', e => {
+  const p = local(e), prev = ptrs.get(e.pointerId);
+  if (!drag || !prev){ const k = pickHex(p); if (k !== hovKey){ hovKey = k; renderHover(); } return; }
+  if (drag.mode === 'pinch'){
+    if (ptrs.size < 2) return;
+    const other = [...ptrs].find(([id]) => id !== e.pointerId)[1];
+    const d0 = Math.hypot(prev[0]-other[0], prev[1]-other[1]), d1 = Math.hypot(p[0]-other[0], p[1]-other[1]);
+    view.x += (p[0]-prev[0]) / 2; view.y += (p[1]-prev[1]) / 2;
+    if (d0 > 10) zoomAt(d1 / d0, (p[0]+other[0]) / 2, (p[1]+other[1]) / 2);
+  } else if (drag.mode === 'pan'){
+    if (drag.moved || Math.hypot(p[0]-drag.start[0], p[1]-drag.start[1]) > 5){
+      const from = drag.moved ? prev : drag.start;
+      drag.moved = true; fitted = false; map.classList.add('panning');
+      view.x += p[0]-from[0]; view.y += p[1]-from[1]; applyView();
+    }
+  } else if (drag.mode === 'stroke'){ strokeTo(p); hovKey = pickHex(p); renderHover(); }
+  ptrs.set(e.pointerId, p);
+});
+function endPointer(e, cancelled){
+  if (!ptrs.delete(e.pointerId) || !drag) return;
+  const d = drag;
+  if (d.mode === 'pinch'){ if (!ptrs.size) drag = null; return; }
+  drag = null; map.classList.remove('panning');
+  if (d.mode === 'stroke'){ push(d.before); syncTools(); if (d.touched.has(selKey)) renderDetails(); }
+  else if (cancelled) return;
+  else if (d.mode === 'pan'){ if (d.tap && !d.moved) (d.k ? useTool(d.k) : select(null)); }
+  else if (d.k && pickHex(local(e)) === d.k) useTool(d.k);
+}
+map.addEventListener('pointerup', e => endPointer(e));
+map.addEventListener('pointercancel', e => endPointer(e, true));
+map.addEventListener('pointerleave', () => { if (!drag){ hovKey = null; renderHover(); } });
+map.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0015)), ...local(e)); }, {passive:false});
+const zoomBtn = f => { const b = map.getBoundingClientRect(); zoomAt(f, b.width/2, b.height/2); };
+$('zin').onclick = () => zoomBtn(1.3); $('zout').onclick = () => zoomBtn(1/1.3); $('zfit').onclick = fit;
+new ResizeObserver(() => { if (fitted) fit(); }).observe(map);
+
+let spaceDown = false;
+const typing = e => e.target.closest('input,textarea,select,dialog');
+addEventListener('keydown', e => {
+  if (typing(e) || drag) return;
+  const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+  if (ctrl && isGM() && (key === 'z' || key === 'y')){ e.preventDefault(); (key === 'y' || e.shiftKey) ? step(redoStack, undoStack) : step(undoStack, redoStack); return; }
+  if (ctrl || e.altKey) return;
+  const t = {v:'select', p:'paint', f:'fill', c:'clear', b:'base', l:'lz', o:'obj'}[key];
+  if (t && isGM()) return setTool(t);
+  if (key === 'escape') return select(null);
+  if (e.target !== map) return;
+  if (key === ' '){ e.preventDefault(); spaceDown = true; return; }
+  if (key === 'enter'){ e.preventDefault(); if (selKey && activeTool() !== 'select') useTool(selKey); return; }
+  if (key.startsWith('arrow')){
+    e.preventDefault();
+    let [c, r] = selKey ? colRow(selKey) : [1, 0];
+    if (!selKey) r = 1;
+    else if (key === 'arrowup') r--; else if (key === 'arrowdown') r++; else if (key === 'arrowleft') c--; else c++;
+    if (inMap(c, r)){ hovKey = null; select(keyOf(c, r), true); }
+  }
+});
+addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
+addEventListener('blur', () => { spaceDown = false; });
+
+// ─────────────────────────────────────────
+// SETUP, FILES
+// ─────────────────────────────────────────
+let msgTimer;
+function say(t, err){ const m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.textContent = ''; }, err ? 9000 : 5000); }
+const hasWork = () => Object.keys(doc.map.hexes).length || doc.sites.length;
+function replaceDoc(next, text){
+  if (hasWork() && !confirm(`Replace "${doc.name}"? Export it first if you want to keep a copy.`)) return false;
+  commit(() => { doc = next; }); selKey = null; hovKey = null; renderAll(); fit(); say(text); return true;
+}
+
+$('setupBtn').onclick = () => {
+  $('sName').value = doc.name; $('sBlue').value = doc.sides.blue.name; $('sRed').value = doc.sides.red.name;
+  $('sBlue').placeholder = 'Blue'; $('sRed').placeholder = 'Red';
+  $('sCols').value = doc.map.cols; $('sRows').value = doc.map.rows;
+  $('sBrief').value = doc.briefing; $('sGm').value = doc.gmNotes; $('sScan').checked = prefs.scan;
+  $('setup').returnValue = ''; $('setup').showModal();
+};
+$('setupForm').addEventListener('submit', e => {
+  if (!e.submitter || e.submitter.value !== 'ok') return;
+  const cols = +$('sCols').value, rows = +$('sRows').value, m = {cols, rows};
+  const off = k => !inMap(...colRow(k), m);
+  const lost = new Set([...Object.keys(doc.map.hexes).filter(off), ...doc.sites.map(s => s.hex).filter(off)]).size;
+  if (lost && !confirm(`Shrinking the map removes ${lost} hex${lost === 1 ? '' : 'es'} with terrain or other content. Continue?`)){ e.preventDefault(); return; }
+  const resized = cols !== doc.map.cols || rows !== doc.map.rows;
+  commit(() => {
+    doc.name = $('sName').value.trim() || 'Untitled campaign';
+    doc.sides.blue.name = $('sBlue').value.trim(); doc.sides.red.name = $('sRed').value.trim();
+    doc.briefing = $('sBrief').value.trim(); doc.gmNotes = $('sGm').value.trim();
+    doc.map.cols = cols; doc.map.rows = rows;
+    for (const k of Object.keys(doc.map.hexes)) if (off(k)) delete doc.map.hexes[k];
+    doc.sites = doc.sites.filter(s => !off(s.hex));
+  });
+  prefs.scan = $('sScan').checked; savePrefs();
+  if (selKey && off(selKey)) selKey = null;
+  hovKey = null; renderAll(); if (resized) fit(); say('Setup saved.');
+});
+$('newBtn').onclick = () => { if (replaceDoc(blank(), 'New campaign started.')){ tool = 'paint'; syncTools(); $('setup').close(); } };
+$('sampleBtn').onclick = () => { if (replaceDoc(sample(), 'Sample map loaded.')){ tool = 'select'; syncTools(); $('setup').close(); } };
+
+$('exportBtn').onclick = () => {
+  const a = h('a', {href:URL.createObjectURL(new Blob([JSON.stringify(doc, null, 1)], {type:'application/json'})),
+    download:`map-campaign-${doc.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'file'}.json`});
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  say('Campaign exported. The file includes GM notes and hidden objectives.');
+};
+$('importBtn').onclick = () => $('file').click();
+$('file').onchange = async function(){
+  const f = this.files[0]; this.value = ''; if (!f) return;
+  try {
+    let raw; try { raw = JSON.parse(await f.text()); } catch(e){ throw new Error('This file could not be read as a campaign file.'); }
+    const next = clean(raw); replaceDoc(next, `Imported ${next.name}.`);
+  } catch(e){ say(e.message, true); }
+};
+
+function sample(){
+  const rows = ['~~~~~~gghh~~~~~~','~~~ggffghhmm~~~~','~~gggfffhmmmh~~~','~ggusffhhmmhhg~~','~gguuggshhmhgg~~','~~giggss~hhggff~',
+    '~~wwgss~~~ggfff~','~www~~~~~~ssgff~','~~w~~ssss~~sggg~','~~~~sssuus~~ggh~','~aa~ssiiusd~~hh~','haag~sddddd~~hm~',
+    'hmhgg~dddd~ghhmm','hmmhgg~~d~gghhx~','~hhffgg~~ggiuh~~','~~ffffg~~ggug~~~','~~~ff~~~~~gg~~~~'];
+  const code = {'~':'water',g:'grass',h:'hills',m:'mountains',d:'desert',w:'wetlands',f:'wooded',i:'industrial',a:'alien',s:'savannah',u:'urban',x:'impass'};
+  const d = blank();
+  d.name = 'Cinder Strait'; d.briefing = 'Two landing forces contest a broken chain of islands. The port on the central island decides who controls the strait.';
+  d.gmNotes = 'Sample map. Change anything you like.';
+  rows.forEach((row, r) => [...row].forEach((ch, c) => { d.map.hexes[keyOf(c+1, r+1)] = {t:code[ch]}; }));
+  d.map.hexes['0711'].mods = [{id:uid(), name:'Fuel depot', notes:'Example modifier. Replace with your own rule.'}];
+  d.sites = [
+    newSite('base','blue','0404',{name:'Fort Marrow'}), newSite('lz','blue','0402',{name:'North beach'}), newSite('lz','blue','0205',{}),
+    newSite('base','red','1315',{name:'Camp Teller'}), newSite('lz','red','1117',{name:'South beach'}), newSite('lz','red','1213',{}),
+    newSite('obj','both','0810',{name:'Strait port', points:3, notes:'Hold this hex at the end of a turn.'}),
+    newSite('obj','blue','1103',{name:'Ridge relay', points:2, notes:'Capture the relay station.'}),
+    newSite('obj','red','0311',{name:'Crystal field', points:2, notes:'Survey the site.'}),
+    newSite('obj','red','0306',{name:'Sabotage the works', points:1, vis:'side', notes:'Win a battle here. Blue cannot see this objective.'})];
+  d.sites = d.sites.filter(s => d.map.hexes[s.hex]);
+  return d;
+}
+
+// ─────────────────────────────────────────
+function renderAll(){
+  document.body.classList.toggle('scan', prefs.scan);
+  $('cname').textContent = doc.name; document.title = doc.name + ' | Map Campaign';
+  syncTools(); buildHexes(); renderSites(); renderSel(); renderKey(); SIDES.forEach(renderSide); renderDetails(); renderHover();
+}
+renderAll(); fit();
+if (loadError) say(loadError, true);
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http'))
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err)));
+</script>
+</body>
+</html>

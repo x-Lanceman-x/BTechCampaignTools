@@ -1,0 +1,15 @@
+{
+  "name": "BattleTech Map Campaign",
+  "short_name": "BT Map Campaign",
+  "description": "Build and play hex map campaigns for BattleTech and Alpha Strike",
+  "start_url": "./MapCampaign.html",
+  "display": "standalone",
+  "background_color": "#080909",
+  "theme_color": "#c9a227",
+  "orientation": "any",
+  "icons": [
+    { "src": "./Campaign16.png", "sizes": "16x16", "type": "image/png" },
+    { "src": "./Campaign192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./Campaign512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
