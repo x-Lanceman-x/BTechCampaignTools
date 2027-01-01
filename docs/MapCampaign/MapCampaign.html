@@ -129,6 +129,41 @@
   .check{display:flex;gap:8px;align-items:center;min-height:32px;}
   .check input{width:17px;height:17px;accent-color:var(--gold);}
   .err{color:var(--red);}
+  .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end;}
+
+  /* ── Force organizer ── */
+  #force{width:min(1180px,97vw);height:min(860px,94dvh);padding:0;}
+  #force[open]{display:flex;flex-direction:column;overflow:hidden;}
+  .fhead{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border-gold);}
+  .fhead h2{margin:0;} .fhead .group{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;}
+  #forceMsg{padding:0 18px;color:var(--gold-light);} #forceMsg:not(:empty){padding-top:8px;}
+  #forceBody{flex:1;overflow:auto;padding:14px 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:14px;align-content:start;align-items:start;}
+  .fm{border:1px solid var(--border);border-top:2px solid var(--c);background:var(--darker);min-width:0;}
+  .fm.over{outline:2px solid var(--gold-light);}
+  .fm .top2{display:flex;gap:6px;align-items:center;padding:8px 8px 4px;}
+  .fm .top2 input{flex:1;min-width:0;font-weight:700;} .fm .top2 strong{flex:1;padding:4px 0;}
+  .fm .sub{padding:0 8px 6px;color:var(--text-dim);display:flex;justify-content:space-between;gap:8px;}
+  .fm ul{list-style:none;margin:0;padding:0 4px 4px;min-height:44px;}
+  .fm .drop{display:block;width:calc(100% - 16px);margin:0 8px 8px;}
+  .u{display:flex;width:100%;gap:8px;align-items:center;text-align:left;background:none;border:1px solid transparent;padding:4px 5px;min-height:42px;line-height:1.15;}
+  button.u:hover{background:var(--panel2);}
+  .u[aria-pressed="true"]{border-color:var(--gold-light);background:rgba(201,162,39,.16);}
+  .u .nm{flex:1;min-width:0;overflow-wrap:anywhere;} .u .nm small{display:block;font-size:13px;color:var(--text-dim);}
+  .u .num{text-align:right;white-space:nowrap;color:var(--text-dim);line-height:1.2;}
+  .u.out .nm>span{text-decoration:line-through;color:var(--text-dim);}
+  .st-armor,.st-struct{color:var(--gold-light)!important;} .st-crippled,.st-destroyed{color:var(--red)!important;}
+  #selBar:not(:empty){display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:10px 18px;border-top:1px solid var(--gold);background:var(--panel2);}
+  #selBar .f{margin:0;flex:1 1 90px;} #selBar .f.wide{flex:3 1 180px;} #selBar input,#selBar select{background:var(--darker);}
+  #selBar>span{align-self:center;}
+  .over-limit{color:var(--red)!important;}
+  .force{fill:var(--c);stroke:var(--darker);stroke-width:1.5;stroke-linejoin:round;}
+  .force.halo{fill:none;stroke:var(--c);stroke-width:7;opacity:.28;}
+  .force.on{stroke:#fff6cf;stroke-width:2.5;}
+  .ftag{font:700 10px var(--mono);fill:#050607;text-anchor:middle;}
+  #map.placing{cursor:cell!important;}
+  #imp{width:min(560px,95vw);}
+  .prev{max-height:46dvh;overflow:auto;border:1px solid var(--border);padding:4px 8px;margin:0 0 12px;}
+  .prev h3{margin:8px 0 0;font:inherit;font-weight:700;color:var(--gold-light);}
 
   @media (max-width:960px){
     html,body{height:auto;}
@@ -161,6 +196,7 @@
       <button class="btn" data-view="red" title="Shared information plus Red's private objectives">Red</button>
     </div>
   </div>
+  <div class="group"><button class="btn" id="undo" title="Ctrl+Z">Undo</button><button class="btn" id="redo" title="Ctrl+Y">Redo</button></div>
   <div class="group">
     <button class="btn" id="setupBtn">Setup</button>
     <button class="btn" id="exportBtn">Export file</button>
@@ -193,7 +229,6 @@
       <button class="btn" data-side="blue">Blue</button><button class="btn" data-side="red">Red</button><button class="btn" data-side="both">Both</button>
     </div>
   </div>
-  <div class="group"><button class="btn" id="undo" title="Ctrl+Z">Undo</button><button class="btn" id="redo" title="Ctrl+Y">Redo</button></div>
 </div>
 
 <section class="panel" id="blue" aria-label="Blue force"></section>
@@ -220,12 +255,31 @@
       <label class="f"><span>Hexes high</span><input type="number" id="sRows" min="4" max="40" required></label>
     </div>
     <p style="margin:0 0 8px;color:var(--text-dim)">New hexes are added to the right and bottom. Shrinking removes them from the same edges.</p>
+    <p style="margin:0 0 4px">Force limits for each side, if your campaign uses them. Leave blank for none.</p>
+    <div class="three">
+      <label class="f"><span>Formations</span><input type="number" id="sLimF" min="1" max="999"></label>
+      <label class="f"><span>Units in each</span><input type="number" id="sLimU" min="1" max="999"></label>
+      <label class="f"><span>Total BV or PV</span><input type="number" id="sLimP" min="1" max="9999999"></label>
+    </div>
     <label class="f"><span>Briefing, shown to both players</span><textarea id="sBrief" maxlength="4000"></textarea></label>
     <label class="f"><span>GM notes, hidden from players</span><textarea id="sGm" maxlength="4000"></textarea></label>
     <label class="check"><input type="checkbox" id="sScan"> Show scanlines on the map</label>
     <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn" value="ok" aria-pressed="true" id="sSave">Save setup</button></div>
     <div class="alt"><button type="button" class="btn danger" id="newBtn">New campaign</button><button type="button" class="btn" id="sampleBtn">Load sample map</button></div>
   </form>
+</dialog>
+
+<dialog id="force" aria-labelledby="forceH">
+  <div class="fhead"><h2 id="forceH"></h2><span id="forceSum"></span>
+    <div class="group"><button class="btn" id="fUndo" title="Ctrl+Z">Undo</button><button class="btn" id="fNew">New formation</button><button class="btn" id="fAdd">Add unit</button><button class="btn" id="fImport">Import units</button><button class="btn" id="fClose" aria-pressed="true">Done</button></div></div>
+  <div id="forceMsg" role="status"></div>
+  <div id="forceBody"></div>
+  <div id="selBar"></div>
+</dialog>
+
+<dialog id="imp" aria-labelledby="impH">
+  <h2 id="impH"></h2><div id="impBody"></div>
+  <input type="file" id="impFile" accept=".json,.csv,application/json,text/csv" hidden>
 </dialog>
 
 <script>
@@ -269,11 +323,15 @@ const keyOf = (c, r) => String(c).padStart(2,'0') + String(r).padStart(2,'0');
 const colRow = k => [+k.slice(0,2), +k.slice(2)];
 const inMap = (c, r, m = doc.map) => c >= 1 && r >= 1 && c <= m.cols && r <= m.rows;
 
+// formations: {id, name, tag, hex:"" when off the map, notes, units}; reserve: units not in a formation
+const newSide = () => ({name:'', formations:[], reserve:[]});
+const newFormation = (name, units = []) => ({id:uid(), name, tag:'', hex:'', notes:'', units});
 function blank(){
   return {format:FORMAT, version:VERSION, id:uid(), name:'New campaign', briefing:'', gmNotes:'',
     map:{cols:16, rows:17, hexes:{}},   // hexes: {"0101":{t:"wooded", mods:[{id,name,notes}]}}
     sites:[],                            // {id, kind, side, hex, name, notes, points, vis:"all"|"side"|"gm"}
-    sides:{blue:{name:'', formations:[]}, red:{name:'', formations:[]}},
+    sides:{blue:newSide(), red:newSide()},
+    limits:{formations:'', units:'', points:''},   // blank means no limit
     log:[]};
 }
 
@@ -303,10 +361,25 @@ function clean(raw){
   for (const s of SIDES){
     const r = (raw.sides || {})[s] || {};
     out.sides[s].name = str(r.name, 40);
-    out.sides[s].formations = arr(r.formations);
+    out.sides[s].reserve = arr(r.reserve).slice(0, 1000).map(cleanUnit).filter(Boolean);
+    out.sides[s].formations = arr(r.formations).slice(0, 200).filter(Boolean).map(f => ({...newFormation(str(f.name, 60), arr(f.units).slice(0, 1000).map(cleanUnit).filter(Boolean)),
+      tag:str(f.tag, 3), notes:str(f.notes, 2000), hex:okKey(String(f.hex)) ? String(f.hex) : ''}));
   }
+  for (const k in out.limits) out.limits[k] = limit((raw.limits || {})[k]);
   out.log = arr(raw.log);
   return out;
+}
+const limit = v => +v >= 1 ? Math.min(9999999, Math.round(+v)) : '';
+const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return n > 0 && n < 1e7 ? n : ''; };
+
+// size is tonnage for BattleTech or size class for Alpha Strike; scale says which, and whether value is BV or PV
+const STATUS = {'':'Ready', armor:'Armor damage', struct:'Structure damage', crippled:'Crippled', destroyed:'Destroyed', unavailable:'Unavailable'};
+function cleanUnit(u){
+  if (!u || typeof u !== 'object') return null;
+  const t = (v, n) => String(v ?? '').trim().slice(0, n), name = t(u.name, 80);
+  if (!name) return null;
+  return {id:uid(), name, pilot:t(u.pilot, 60), skill:t(u.skill, 10), size:num(u.size), value:num(u.value), scale:u.scale === 'as' ? 'as' : 'bt',
+    status:Object.hasOwn(STATUS, u.status) ? u.status : ''};
 }
 const points = v => v === '' || v == null || isNaN(+v) ? '' : Math.min(999, Math.max(0, Math.round(+v)));
 function newSite(kind, side, hex, extra){
@@ -337,14 +410,17 @@ function savePrefs(){ try { localStorage.setItem(PREFS, JSON.stringify(prefs)); 
 const undoStack = [], redoStack = [];
 function push(before){
   if (before === JSON.stringify(doc)) return false;
-  undoStack.push(before); if (undoStack.length > 100) undoStack.shift();
+  undoStack.push({json:before, by:prefs.view}); if (undoStack.length > 100) undoStack.shift();
   redoStack.length = 0; save(); syncTools(); return true;
 }
 function commit(fn){ const b = JSON.stringify(doc); fn(); return push(b); }
+// Players can only step through their own view's changes, so Undo never reverses another player or the GM
+const canStep = st => st.length > 0 && (isGM() || st[st.length - 1].by === prefs.view);
 function step(from, to){
-  if (!from.length) return;
-  to.push(JSON.stringify(doc));
-  doc = JSON.parse(from.pop());
+  if (!canStep(from)) return;
+  const e = from.pop();
+  to.push({json:JSON.stringify(doc), by:e.by});
+  doc = JSON.parse(e.json);
   if (selKey && !inMap(...colRow(selKey))) selKey = null;
   save(); renderAll();
 }
@@ -357,6 +433,10 @@ function canSee(site, view = prefs.view){
   return site.side === view;
 }
 const isGM = () => prefs.view === 'gm';
+// On the shared screen either player can manage their force; a private view manages only its own
+const canEdit = s => ['gm','table',s].includes(prefs.view);
+// Everyone sees every formation for now. Double-blind play would decide that here.
+const canSeeFormation = () => true;
 
 // ─────────────────────────────────────────
 // HEX GEOMETRY — flat-topped, numbered like a mapsheet, even columns half a hex lower
@@ -407,7 +487,7 @@ function h(tag, props, ...kids){
     else if (k in n && k !== 'list') n[k] = props[k];
     else n.setAttribute(k, props[k]);
   }
-  n.append(...kids.flat().filter(x => x != null && x !== false)); return n;
+  n.append(...kids.flat(Infinity).filter(x => x != null && x !== false)); return n;
 }
 // Each line is drawn twice, wide and faint under thin and bright, to glow like a vector monitor
 for (const [id, t] of Object.entries(TERRAIN))
@@ -422,6 +502,19 @@ function token(s){
   }
   return g;
 }
+const FORCE_D = 'M-13-9H13V5L0 11-13 5z';
+function tagOf(f){
+  if (f.tag) return f.tag;
+  const w = f.name.trim().split(/\s+/).filter(Boolean);
+  return (w.length > 1 ? w.slice(0, 3).map(x => /^\d+$/.test(x) ? x : x[0]).join('') : (w[0] || '?')).slice(0, 3).toUpperCase();
+}
+function forceToken(f, s){
+  const g = el('g', {class:'side-' + s}), t = el('text', {class:'ftag', y:3.2}); t.textContent = tagOf(f);
+  g.append(el('path', {d:FORCE_D, class:'force halo'}), el('path', {d:FORCE_D, class:'force' + (f.id === selForm ? ' on' : '')}), t); return g;
+}
+const forceIcon = (f, s) => el('svg', {viewBox:'-15 -13 30 28', class:'tok', 'aria-hidden':'true'}, forceToken(f, s));
+const formations = () => SIDES.flatMap(s => doc.sides[s].formations.map(f => ({f, s})));
+const formById = id => formations().find(x => x.f.id === id);
 const icon = s => el('svg', {viewBox:'-15 -15 30 30', class:'tok', 'aria-hidden':'true'}, token(s));
 
 const hexEls = new Map();
@@ -447,21 +540,28 @@ function paintHex(k){
   }
 }
 function renderSites(){
-  const by = {};
-  doc.sites.filter(s => canSee(s)).forEach(s => (by[s.hex] ||= []).push(s));
+  const by = {}, at = k => by[k] ||= {sites:[], forces:[]};
+  doc.sites.filter(s => canSee(s)).forEach(s => at(s.hex).sites.push(s));
+  formations().forEach(x => { if (x.f.hex && canSeeFormation(x)) at(x.f.hex).forces.push(x); });
   const frag = document.createDocumentFragment();
   for (const k in by){
-    const [x, y] = center(...colRow(k)), list = by[k], n = list.length;
-    const spots = n === 1 ? [[0,4,1.35]] : n === 2 ? [[-12,3,.9],[12,3,.9]] : [[-11,-4,.68],[11,-4,.68],[0,12,.68]];
-    list.slice(0, 3).forEach((s, i) => {
-      const [dx, dy, sc] = spots[i], g = token(s);
-      g.setAttribute('transform', `translate(${x + dx} ${y + dy}) scale(${sc})`); frag.append(g);
-    });
-    if (n > 3){ const t = el('text', {class:'pts side-both', x:x, y:y + 1}); t.textContent = '+' + (n - 3); frag.append(t); }
+    const [x, y] = center(...colRow(k)), {sites, forces} = by[k], both = sites.length && forces.length;
+    // Markers share the hex: sites in the upper half and forces in the lower half when both are present
+    const row = (list, draw, cy, big) => {
+      const n = list.length, sc = n === 1 ? big : n === 2 ? Math.min(big, .85) : .62, show = n > 3 ? 2 : n, w = n === 1 ? 0 : n === 2 ? 23 : 17, cells = n > 3 ? 3 : n;
+      for (let i = 0; i < cells; i++){
+        const cx = x + (i - (cells - 1) / 2) * w;
+        if (i < show){ const g = draw(list[i]); g.setAttribute('transform', `translate(${cx} ${y + cy}) scale(${sc})`); frag.append(g); }
+        else { const t = el('text', {class:'pts side-both', x:cx, y:y + cy + 4}); t.textContent = '+' + (n - show); frag.append(t); }
+      }
+    };
+    row(sites, token, both ? -9 : 4, both ? .72 : 1.35);
+    row(forces, o => forceToken(o.f, o.s), both ? 13 : 4, both ? .9 : 1.4);
   }
   $('sites').replaceChildren(frag);
 }
 
+let selForm = null, placing = null;   // ids of the chosen formation and the one waiting for a map click
 let selKey = null, hovKey = null;
 function renderSel(){
   const s = $('sel'); s.toggleAttribute('hidden', !selKey);
@@ -472,7 +572,7 @@ function renderSel(){
   }
 }
 function renderHover(){
-  const p = $('hov'), radius = ['paint','clear'].includes(tool) && isGM() ? brush : 0;
+  const p = $('hov'), radius = !placing && ['paint','clear'].includes(tool) && isGM() ? brush : 0;
   p.toggleAttribute('hidden', !hovKey);
   if (hovKey) p.setAttribute('d', within(...colRow(hovKey), radius).map(k => {
     const [x, y] = center(...colRow(k)); return 'M' + corners().map(([a, b]) => (a+x).toFixed(1) + ' ' + (b+y).toFixed(1)).join('L') + 'z';
@@ -497,8 +597,74 @@ function renderKey(){
       : h('div', {className:'k'}, hexIcon(id), t.name))),
     h('div', {className:'symbols'},
       Object.entries(KINDS).map(([kind, k]) => h('div', {}, icon({kind, side:'both', vis:'all', points:''}), k.name)),
+      h('div', {}, forceIcon({id:0, name:'', tag:'A1'}, 'both'), 'Formation'),
       h('div', {}, el('svg', {viewBox:'-15 -15 30 30', class:'tok', 'aria-hidden':'true'}, el('path', {d:'M0-9l10 18h-20z', class:'mod'})), 'Modifier'),
-      gm && h('div', {style:'grid-column:1/-1'}, icon({kind:'obj', side:'both', vis:'gm', points:''}), 'Dashed: hidden from someone')));
+      gm && h('div', {title:'A dashed outline means at least one player cannot see it'}, icon({kind:'obj', side:'both', vis:'gm', points:''}), 'Hidden')));
+}
+
+// ── Forces ──
+const active = us => us.filter(u => u.status !== 'destroyed');
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function total(us){
+  const t = {bt:0, as:0}; active(us).forEach(u => { t[u.scale] += +u.value || 0; });
+  return [t.bt && t.bt.toLocaleString() + ' BV', t.as && t.as.toLocaleString() + ' PV'].filter(Boolean).join(' + ');
+}
+const worth = us => active(us).reduce((n, u) => n + (+u.value || 0), 0);
+const allUnits = s => [...doc.sides[s].reserve, ...doc.sides[s].formations.flatMap(f => f.units)];
+const unitsText = us => [us.length === active(us).length ? plural(us.length, 'unit') : `${active(us).length} of ${plural(us.length, 'unit')}`, total(us)].filter(Boolean).join(', ');
+const overUnits = f => doc.limits.units && active(f.units).length > doc.limits.units;
+function limitNotes(s){
+  const L = doc.limits, n = doc.sides[s].formations.length, w = worth(allUnits(s)), out = [];
+  if (L.formations) out.push([n > L.formations, `${n} of ${plural(L.formations, 'formation')}`]);
+  if (L.points) out.push([w > L.points, `${w.toLocaleString()} of ${L.points.toLocaleString()} points`]);
+  const big = doc.sides[s].formations.filter(overUnits).length;
+  if (big) out.push([true, `${plural(big, 'formation')} over ${L.units} units`]);
+  return out.map(([over, t]) => h('p', {className:over ? 'over-limit' : ''}, t + (over && !t.includes(' over ') ? ', over the limit' : '')));
+}
+function forceList(s){
+  const side = doc.sides[s], us = allUnits(s);
+  return [
+    h('h3', {style:'margin-top:0'}, 'Formations'),
+    us.length ? h('p', {}, unitsText(us)) : null, ...limitNotes(s),
+    side.formations.length ? h('ul', {className:'rows'}, side.formations.map(f => h('li', {}, h('button', {type:'button', 'aria-current':String(f.id === selForm), onclick(){ showFormation(f.id); }},
+      forceIcon(f, s), h('span', {className:'nm'}, f.name || 'Unnamed formation', h('small', {className:'meta' + (overUnits(f) ? ' over-limit' : ''), style:'display:block;font-size:13px'}, unitsText(f.units))),
+      h('span', {className:'num meta'}, f.hex || 'Off map'))))) : h('p', {}, us.length ? 'No formations yet.' : 'No units yet.'),
+    side.reserve.length ? h('p', {}, `${plural(side.reserve.length, 'unit')} not in a formation.`) : null,
+    canEdit(s) ? h('button', {type:'button', className:'btn', onclick(){ openForce(s); }}, us.length || side.formations.length ? 'Organize force' : 'Add or import units') : null
+  ].filter(Boolean);
+}
+function showFormation(id){
+  const x = formById(id); if (!x) return;
+  selForm = id; select(x.f.hex || null, true); renderSites(); SIDES.forEach(renderSide);
+}
+function startPlacing(id){ placing = id; syncTools(); if (innerWidth < 961) $('map').scrollIntoView({block:'center'}); $('map').focus({preventScroll:true}); }
+function placeAt(k){
+  const x = formById(placing), id = placing; placing = null; syncTools();
+  if (!x || !canEdit(x.s)) return;
+  commit(() => { x.f.hex = k; }); showFormation(id); say(`${x.f.name || 'Formation'} is now in ${k}.`);
+}
+function unitRow(u, tag, props){
+  const size = u.size === '' ? '' : u.scale === 'as' ? `Size ${u.size}` : `${u.size} t`, val = u.value === '' ? '' : `${u.value.toLocaleString()} ${u.scale === 'as' ? 'PV' : 'BV'}`;
+  return h(tag, {className:'u' + (u.status === 'destroyed' ? ' out' : ''), ...props},
+    h('span', {className:'nm'}, h('span', {}, u.name), (u.pilot || u.skill) && h('small', {}, [u.pilot, u.skill].filter(Boolean).join(', ')), u.status && h('small', {className:'st-' + u.status}, STATUS[u.status])),
+    h('span', {className:'num'}, size, size && val && h('br'), val));
+}
+function formCard(f, s){
+  const id = f.id, F = () => (formById(id) || {f:{}}).f, edit = canEdit(s);
+  const redraw = () => { renderSites(); SIDES.forEach(renderSide); };
+  return h('div', {className:'card side-' + s},
+    h('div', {className:'head'}, forceIcon(f, s), h('span', {style:'overflow-wrap:anywhere'}, f.name || 'Unnamed formation')),
+    h('p', {}, `${sideName(s)}. ${unitsText(f.units)}. ${f.hex ? 'In hex ' + f.hex : 'Off the map'}.`),
+    edit && h('div', {className:'addrow', style:'margin-bottom:8px'},
+      h('button', {type:'button', className:'btn', onclick(){ startPlacing(id); }}, f.hex ? 'Move' : 'Place on map'),
+      f.hex && h('button', {type:'button', className:'btn', onclick(){ commit(() => { F().hex = ''; }); showFormation(id); }}, 'Take off map'),
+      h('button', {type:'button', className:'btn', onclick(){ openForce(s); }}, 'Organize')),
+    f.units.map(u => unitRow(u, 'div')),
+    edit ? h('div', {}, h('div', {className:'two', style:'grid-template-columns:2fr 1fr'},
+        field('Name', h('input', {type:'text', value:f.name, maxLength:60, onchange(){ commit(() => { F().name = this.value.trim(); }); redraw(); }})),
+        field('Map tag', h('input', {type:'text', value:f.tag, placeholder:tagOf({...f, tag:''}), maxLength:3, onchange(){ commit(() => { F().tag = this.value.trim().toUpperCase(); }); redraw(); }}))),
+      field('Notes', h('textarea', {value:f.notes, maxLength:2000, onchange(){ commit(() => { F().notes = this.value.trim(); }); }})))
+      : f.notes && h('p', {className:'note'}, f.notes));
 }
 
 function renderSide(s){
@@ -508,10 +674,12 @@ function renderSide(s){
     return xs.length ? [h('h3', {}, title), h('ul', {className:'rows'}, xs.map(x => h('li', {}, h('button', {type:'button', onclick(){ select(x.hex, true); }},
       icon(x), h('span', {className:'nm'}, siteName(x), x.vis !== 'all' && h('span', {className:'meta'}, x.vis === 'gm' ? ' (GM only)' : ' (private)')), h('span', {className:'num meta'}, x.hex)))))] : [];
   };
+  const keep = $(s).scrollTop;
   $(s).replaceChildren(h('h2', {}, sideName(s)),
-    h('h3', {style:'margin-top:0'}, 'Formations'), h('p', {}, 'None yet. Formations and force import are coming in the next version.'),
+    ...forceList(s),
     ...list('base', 'Home bases'), ...list('lz', 'Landing zones'), ...list('obj', 'Objectives'));
-  if (!mine.length && isGM()) $(s).append(h('p', {}, 'Use the Place tools to give this side a base, landing zones and objectives.'));
+  if (!mine.length && isGM()) $(s).append(h('p', {style:'margin-top:12px'}, 'Use the Place tools to give this side a base, landing zones and objectives.'));
+  $(s).scrollTop = keep;
 }
 
 // ── Hex details ──
@@ -567,7 +735,8 @@ function setTerrain(k, t){
   if (hx.t || hx.mods) doc.map.hexes[k] = hx; else delete doc.map.hexes[k];
 }
 function renderDetails(){
-  const box = $('details'), k = selKey, gm = isGM();
+  const box = $('details'), k = selKey, gm = isGM(), chosen = formById(selForm);
+  if (!k && chosen && !chosen.f.hex){ box.replaceChildren(h('h2', {}, 'Formation'), formCard(chosen.f, chosen.s)); return; }
   if (!k){
     box.replaceChildren(h('h2', {}, doc.briefing || (gm && doc.gmNotes) ? 'Briefing' : 'Hex details'),
       doc.briefing && h('p', {className:'note'}, doc.briefing) || '',
@@ -579,7 +748,8 @@ function renderDetails(){
   const out = [h('h2', {}, 'Hex ', h('span', {className:'num', style:'font-size:17px'}, k))];
   if (gm) out.push(pick('Terrain', hx.t || '', [['','Not set'], ...Object.entries(TERRAIN).map(([id, x]) => [id, x.name])], v => setTerrain(k, v)));
   out.push(h('p', {}, (gm ? '' : t ? t.name + '. ' : 'No terrain set. ') + (t ? t.table ? `Battles here use Map Selector table ${t.table}.` : 'No Map Selector table for this terrain.' : '')));
-  out.push(...sites.map(siteCard), ...(hx.mods || []).map(m => modCard(k, m)));
+  const here = formations().filter(x => x.f.hex === k && canSeeFormation(x)).sort((a, b) => (b.f.id === selForm) - (a.f.id === selForm));
+  out.push(...here.map(x => formCard(x.f, x.s)), ...sites.map(siteCard), ...(hx.mods || []).map(m => modCard(k, m)));
   if (gm) out.push(h('h3', {}, 'Add to this hex'), h('div', {className:'addrow'},
     Object.entries(KINDS).map(([kind, x]) => h('button', {type:'button', className:'btn', onclick(){ commit(() => doc.sites.push(newSite(kind, side, k))); afterEdit(true); }}, x.name)),
     h('button', {type:'button', className:'btn', onclick(){
@@ -598,20 +768,27 @@ function syncTools(){
   $('tools').hidden = !isGM();
   pressed($('toolBtns'), 'tool', tool); pressed($('placeBtns'), 'tool', tool);
   pressed($('brush'), 'r', brush); pressed($('side'), 'side', side); pressed($('views'), 'view', prefs.view);
-  $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length;
+  $('undo').disabled = !canStep(undoStack); $('redo').disabled = !canStep(redoStack);
   $('map').classList.toggle('pan', activeTool() === 'select');
-  $('hint').hidden = !(isGM() && !Object.keys(doc.map.hexes).length && !doc.sites.length);
+  const pf = placing && formById(placing);
+  $('map').classList.toggle('placing', !!pf);
+  $('hint').textContent = pf ? `Choose a hex for ${pf.f.name || 'this formation'}. Press Escape to cancel.` : 'Choose a terrain in the map key, then drag across the map to paint. Use Setup to change the map size.';
+  $('hint').hidden = !(pf || isGM() && !Object.keys(doc.map.hexes).length && !doc.sites.length);
 }
-function setTool(t){ tool = t; syncTools(); renderHover(); }
+function setTool(t){ tool = t; placing = null; syncTools(); renderHover(); }
 function bindSeg(id, fn){ $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) fn(b.dataset); }); }
 bindSeg('toolBtns', d => setTool(d.tool)); bindSeg('placeBtns', d => setTool(d.tool));
 bindSeg('brush', d => { brush = +d.r; if (!['paint','clear'].includes(tool)) tool = 'paint'; syncTools(); });
 bindSeg('side', d => { side = d.side; syncTools(); });
-bindSeg('views', d => { prefs.view = d.view; savePrefs(); renderAll(); });
+bindSeg('views', d => { placing = null; prefs.view = d.view; savePrefs(); renderAll(); });
 $('undo').onclick = () => step(undoStack, redoStack); $('redo').onclick = () => step(redoStack, undoStack);
 
 function select(k, reveal){
-  selKey = k; renderSel(); renderDetails(); renderHover();
+  selKey = k;
+  const f = formById(selForm);
+  if (f && f.f.hex && f.f.hex !== k){ selForm = null; renderSites(); SIDES.forEach(renderSide); }
+  else if (f && !f.f.hex && k){ selForm = null; SIDES.forEach(renderSide); }
+  renderSel(); renderDetails(); renderHover();
   if (reveal && k){
     const [x, y] = center(...colRow(k)), b = $('map').getBoundingClientRect(), px = x*view.z + view.x, py = y*view.z + view.y, m = R * view.z;
     if (px < m || py < m || px > b.width - m || py > b.height - m){ view.x = b.width/2 - x*view.z; view.y = b.height/2 - y*view.z; applyView(); }
@@ -630,6 +807,7 @@ function dab(k){
   for (const x of within(...colRow(k), brush)){ setTerrain(x, t); paintHex(x); }
 }
 function useTool(k){           // single use, from a click or the keyboard
+  if (placing) return placeAt(k);
   const t = activeTool();
   if (t === 'select') return select(k === selKey ? null : k);
   if (t === 'paint' || t === 'clear') commit(() => dab(k));
@@ -676,7 +854,7 @@ map.addEventListener('pointerdown', e => {
     if (drag && drag.mode === 'stroke'){ doc = JSON.parse(drag.before); drag.touched.forEach(paintHex); }
     drag = {mode:'pinch'}; hovKey = null; renderHover(); return;
   }
-  const t = activeTool(), k = pickHex(p);
+  const t = placing ? 'select' : activeTool(), k = pickHex(p);
   if (e.button === 1 || spaceDown || t === 'select') drag = {mode:'pan', start:p, k, tap:e.button === 0 && !spaceDown};
   else if (t === 'paint' || t === 'clear'){
     drag = {mode:'stroke', before:JSON.stringify(doc), last:p, touched:new Set()};
@@ -732,14 +910,14 @@ const typing = e => e.target.closest('input,textarea,select,dialog');
 addEventListener('keydown', e => {
   if (typing(e) || drag) return;
   const ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
-  if (ctrl && isGM() && (key === 'z' || key === 'y')){ e.preventDefault(); (key === 'y' || e.shiftKey) ? step(redoStack, undoStack) : step(undoStack, redoStack); return; }
+  if (ctrl && (key === 'z' || key === 'y')){ e.preventDefault(); (key === 'y' || e.shiftKey) ? step(redoStack, undoStack) : step(undoStack, redoStack); return; }
   if (ctrl || e.altKey) return;
   const t = {v:'select', p:'paint', f:'fill', c:'clear', b:'base', l:'lz', o:'obj'}[key];
   if (t && isGM()) return setTool(t);
-  if (key === 'escape') return select(null);
+  if (key === 'escape'){ if (placing){ placing = null; return syncTools(); } selForm = null; select(null); renderSites(); return SIDES.forEach(renderSide); }
   if (e.target !== map) return;
   if (key === ' '){ e.preventDefault(); spaceDown = true; return; }
-  if (key === 'enter'){ e.preventDefault(); if (selKey && activeTool() !== 'select') useTool(selKey); return; }
+  if (key === 'enter'){ e.preventDefault(); if (selKey && (placing || activeTool() !== 'select')) useTool(selKey); return; }
   if (key.startsWith('arrow')){
     e.preventDefault();
     let [c, r] = selKey ? colRow(selKey) : [1, 0];
@@ -756,16 +934,17 @@ addEventListener('blur', () => { spaceDown = false; });
 // ─────────────────────────────────────────
 let msgTimer;
 function say(t, err){ const m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.textContent = ''; }, err ? 9000 : 5000); }
-const hasWork = () => Object.keys(doc.map.hexes).length || doc.sites.length;
+const hasWork = () => Object.keys(doc.map.hexes).length || doc.sites.length || SIDES.some(s => allUnits(s).length || doc.sides[s].formations.length);
 function replaceDoc(next, text){
   if (hasWork() && !confirm(`Replace "${doc.name}"? Export it first if you want to keep a copy.`)) return false;
-  commit(() => { doc = next; }); selKey = null; hovKey = null; renderAll(); fit(); say(text); return true;
+  commit(() => { doc = next; }); selKey = selForm = placing = null; hovKey = null; renderAll(); fit(); say(text); return true;
 }
 
 $('setupBtn').onclick = () => {
   $('sName').value = doc.name; $('sBlue').value = doc.sides.blue.name; $('sRed').value = doc.sides.red.name;
   $('sBlue').placeholder = 'Blue'; $('sRed').placeholder = 'Red';
   $('sCols').value = doc.map.cols; $('sRows').value = doc.map.rows;
+  $('sLimF').value = doc.limits.formations; $('sLimU').value = doc.limits.units; $('sLimP').value = doc.limits.points;
   $('sBrief').value = doc.briefing; $('sGm').value = doc.gmNotes; $('sScan').checked = prefs.scan;
   $('setup').returnValue = ''; $('setup').showModal();
 };
@@ -773,14 +952,16 @@ $('setupForm').addEventListener('submit', e => {
   if (!e.submitter || e.submitter.value !== 'ok') return;
   const cols = +$('sCols').value, rows = +$('sRows').value, m = {cols, rows};
   const off = k => !inMap(...colRow(k), m);
-  const lost = new Set([...Object.keys(doc.map.hexes).filter(off), ...doc.sites.map(s => s.hex).filter(off)]).size;
-  if (lost && !confirm(`Shrinking the map removes ${lost} hex${lost === 1 ? '' : 'es'} with terrain or other content. Continue?`)){ e.preventDefault(); return; }
+  const lost = new Set([...Object.keys(doc.map.hexes).filter(off), ...formations().map(x => x.f.hex).filter(k => k && off(k)), ...doc.sites.map(s => s.hex).filter(off)]).size;
+  if (lost && !confirm(`Shrinking the map removes ${lost} hex${lost === 1 ? '' : 'es'} with terrain or other content. Formations there come off the map but keep their units. Continue?`)){ e.preventDefault(); return; }
   const resized = cols !== doc.map.cols || rows !== doc.map.rows;
   commit(() => {
     doc.name = $('sName').value.trim() || 'Untitled campaign';
     doc.sides.blue.name = $('sBlue').value.trim(); doc.sides.red.name = $('sRed').value.trim();
     doc.briefing = $('sBrief').value.trim(); doc.gmNotes = $('sGm').value.trim();
+    doc.limits = {formations:limit($('sLimF').value), units:limit($('sLimU').value), points:limit($('sLimP').value)};
     doc.map.cols = cols; doc.map.rows = rows;
+    formations().forEach(({f}) => { if (f.hex && off(f.hex)) f.hex = ''; });
     for (const k of Object.keys(doc.map.hexes)) if (off(k)) delete doc.map.hexes[k];
     doc.sites = doc.sites.filter(s => !off(s.hex));
   });
@@ -806,6 +987,221 @@ $('file').onchange = async function(){
   } catch(e){ say(e.message, true); }
 };
 
+// ─────────────────────────────────────────
+// FORCE ORGANIZER
+// ─────────────────────────────────────────
+let orgSide = 'blue', picked = new Set(), flashTimer;
+function openForce(s){ orgSide = s; picked.clear(); placing = null; flash(''); renderForce(); if (!$('force').open) $('force').showModal(); }
+function flash(t){ $('forceMsg').textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(() => { $('forceMsg').textContent = ''; }, 7000); }
+const groups = s => [{id:'reserve', units:doc.sides[s].reserve}, ...doc.sides[s].formations];
+function takeUnits(s, ids){
+  const out = []; groups(s).forEach(g => { for (let i = g.units.length - 1; i >= 0; i--) if (ids.has(g.units[i].id)) out.unshift(g.units.splice(i, 1)[0]); });
+  return out;
+}
+function moveUnits(ids, to){
+  commit(() => { const us = takeUnits(orgSide, ids); groups(orgSide).find(g => g.id === to).units.push(...us); });
+  picked.clear(); refreshForce();
+}
+function refreshForce(){ renderForce(); renderSites(); SIDES.forEach(renderSide); renderDetails(); syncTools(); }
+function nextName(s){ const n = new Set(doc.sides[s].formations.map(f => f.name)); let i = 1; while (n.has('Formation ' + i)) i++; return 'Formation ' + i; }
+
+function renderForce(){
+  const s = orgSide, side = doc.sides[s], body = $('forceBody'), keep = body.scrollTop, focus = document.activeElement && document.activeElement.dataset.fid;
+  const us = allUnits(s); picked = new Set([...picked].filter(id => us.some(u => u.id === id)));
+  $('forceH').textContent = sideName(s) + ' force'; $('forceH').style.color = `var(--${s})`;
+  $('forceSum').replaceChildren(us.length ? unitsText(us) : 'No units yet', ...limitNotes(s).map(p => h('span', {className:p.className, style:'margin-left:14px'}, p.textContent)));
+  const box = g => {
+    const res = g.id === 'reserve', n = picked.size && [...picked].some(id => !g.units.some(u => u.id === id)) ? picked.size : 0;
+    const d = h('section', {className:'fm side-' + s, 'aria-label':res ? 'Not in a formation' : g.name},
+      h('div', {className:'top2'}, res ? h('strong', {}, 'Not in a formation') : h('input', {type:'text', value:g.name, maxLength:60, 'aria-label':'Formation name', onchange(){ commit(() => { side2(g.id).name = this.value.trim(); }); renderSites(); SIDES.forEach(renderSide); renderDetails(); syncTools(); }}),
+        !res && h('button', {type:'button', className:'btn danger', onclick(){
+          commit(() => { const S = doc.sides[s], f = side2(g.id); S.reserve.push(...f.units); S.formations = S.formations.filter(x => x.id !== g.id); });
+          refreshForce(); flash('Formation disbanded. Its units are under "Not in a formation".');
+        }}, 'Disband')),
+      h('div', {className:'sub'}, h('span', {className:!res && overUnits(g) ? 'over-limit' : ''}, unitsText(g.units)), !res && h('span', {className:'num'}, g.hex || 'Off map')),
+      h('ul', {}, g.units.map(u => h('li', {}, unitRow(u, 'button', {type:'button', draggable:true, 'aria-pressed':String(picked.has(u.id)), 'data-fid':u.id,
+        onclick(){ picked.has(u.id) ? picked.delete(u.id) : picked.add(u.id); renderForce(); },
+        ondragstart(e){ if (!picked.has(u.id)) picked = new Set([u.id]); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', u.name); },
+        ondragend(){ renderForce(); }})))),
+      n ? h('button', {type:'button', className:'btn drop', onclick(){ moveUnits(picked, g.id); }}, `Move ${plural(n, 'unit')} here`) : null);
+    d.addEventListener('dragover', e => { if (picked.size){ e.preventDefault(); d.classList.add('over'); } });
+    d.addEventListener('dragleave', e => { if (!d.contains(e.relatedTarget)) d.classList.remove('over'); });
+    d.addEventListener('drop', e => { e.preventDefault(); if (picked.size) moveUnits(picked, g.id); });
+    return d;
+  };
+  body.replaceChildren(...(us.length || side.formations.length ? [] : [h('p', {style:'grid-column:1/-1;margin:0;color:var(--text-dim)'}, 'Import units from your other tools, or add them one at a time. Then group them into formations of any size.')]),
+    ...groups(s).filter(g => g.id !== 'reserve' || g.units.length || side.formations.length).map(box));
+  body.scrollTop = keep; $('fUndo').disabled = !canStep(undoStack); renderSelBar();
+  if (focus){ const f = $('force').querySelector(`[data-fid="${focus}"]`); if (f) f.focus({preventScroll:true}); }
+}
+const side2 = id => doc.sides[orgSide].formations.find(f => f.id === id) || {};
+const unitById = id => allUnits(orgSide).find(u => u.id === id);
+
+const fieldWide = (l, i) => { const f = field(l, i); f.style.flexBasis = '125px'; return f; };
+function renderSelBar(){
+  const bar = $('selBar'); if (!picked.size) return bar.replaceChildren();
+  const ids = [...picked], one = ids.length === 1 && unitById(ids[0]);
+  const set = (k, v) => { commit(() => ids.forEach(id => { const u = unitById(id); if (u) u[k] = v; })); refreshForce(); };
+  const inp = (label, k, max, cls, clean = v => v.trim()) => { const f = field(label, h('input', {type:'text', value:one[k], maxLength:max, 'data-fid':'e-' + k, onchange(){
+    const v = clean(this.value); if (k === 'name' && !v){ this.value = one.name; return; } commit(() => { unitById(one.id)[k] = v; });
+    // Redraw once focus has settled so tabbing between these boxes keeps working
+    setTimeout(refreshForce);
+  }})); if (cls) f.className += ' ' + cls; return f; };
+  const st = field('Status', h('select', {'data-fid':'e-status', onchange(){ set('status', this.value); }}, !one && h('option', {value:'', disabled:true, selected:true}, 'Set status'), Object.entries(STATUS).map(([v, t]) => h('option', {value:v, selected:!!one && one.status === v}, t))));
+  bar.replaceChildren(...(one ? [inp('Unit', 'name', 80, 'wide'), inp('Pilot', 'pilot', 60, 'wide'), inp('Skill', 'skill', 10),
+      fieldWide('Game', h('select', {'data-fid':'e-scale', onchange(){ set('scale', this.value); }}, h('option', {value:'bt', selected:one.scale === 'bt'}, 'BattleTech'), h('option', {value:'as', selected:one.scale === 'as'}, 'Alpha Strike'))),
+      inp(one.scale === 'as' ? 'Size' : 'Tons', 'size', 6, '', num), inp(one.scale === 'as' ? 'PV' : 'BV', 'value', 8, '', num)] : [h('span', {}, `${ids.length} units selected`)]), st,
+    h('button', {type:'button', className:'btn danger', onclick(){ commit(() => takeUnits(orgSide, new Set(ids))); picked.clear(); refreshForce(); flash(`${plural(ids.length, 'unit')} removed. Undo brings ${ids.length === 1 ? 'it' : 'them'} back.`); }}, 'Remove'),
+    h('button', {type:'button', className:'btn', onclick(){ picked.clear(); renderForce(); }}, 'Deselect'));
+}
+$('fNew').onclick = () => { const f = newFormation(nextName(orgSide)); commit(() => { f.units = takeUnits(orgSide, picked); doc.sides[orgSide].formations.push(f); }); picked.clear(); refreshForce(); const b = $('forceBody'); b.scrollTop = b.scrollHeight; };
+$('fAdd').onclick = () => {
+  const last = allUnits(orgSide).at(-1), u = cleanUnit({name:'New unit', scale:last ? last.scale : 'bt'});
+  commit(() => doc.sides[orgSide].reserve.push(u)); picked = new Set([u.id]); refreshForce(); $('forceBody').scrollTop = 0;
+  const f = $('selBar').querySelector('input'); f.focus(); f.select();
+};
+$('fUndo').onclick = () => { step(undoStack, redoStack); flash(''); renderForce(); };
+$('fClose').onclick = () => $('force').close();
+$('force').addEventListener('close', () => { picked.clear(); });
+$('force').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && !e.target.closest('input') && ['z','y'].includes(e.key.toLowerCase())){
+    e.preventDefault(); (e.key.toLowerCase() === 'y' || e.shiftKey) ? step(redoStack, undoStack) : step(undoStack, redoStack); renderForce();
+  }
+});
+
+// ─────────────────────────────────────────
+// UNIT IMPORT — reads the other tools' saves and exports, and never writes to them
+// ─────────────────────────────────────────
+function statusOf(v){
+  v = String(v || '').toLowerCase();
+  return /destroy/.test(v) ? 'destroyed' : /crippl/.test(v) ? 'crippled' : /struct|crit/.test(v) ? 'struct' : /armor/.test(v) ? 'armor' : /unavail|salvage/.test(v) ? 'unavailable' : '';
+}
+const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+function fromRecord(d, app, label){           // CC Mercs and Chaos Campaign share one force layout
+  const as = d.gameMode === 'alpha', roster = Array.isArray(d.pilotRoster) ? d.pilotRoster : [];
+  const groups = list((d.forceData || {}).formations).map(f => ({name:String(f.label || ''), units:list(f.rows).map(r => {
+    const p = r.pilotIdx !== '' && r.pilotIdx != null ? roster[r.pilotIdx] || {} : {};
+    return cleanUnit({name:r.unit, pilot:r.pilot || p.name, skill:r.gp || p.skill, size:as ? r.sz || r.tons : r.tons, value:r.bv, scale:as ? 'as' : 'bt', status:statusOf(r.unitStatus)});
+  }).filter(Boolean)})).filter(g => g.units.length);
+  return {app, name:String(label || d.unitName || d.campaignName || (d.forceData || {}).name || 'Current force'), groups, loose:[]};
+}
+function fromAces(d, label){
+  const pilots = list(d.namedPilots);
+  return {app:'Aces', name:String(label || d.forceName || 'Current force'), groups:[], loose:list(d.units).map(u => {
+    const p = u.assignedPilot || u.callsign || '';
+    return cleanUnit({name:u.unit, pilot:p, skill:(pilots.find(x => p && x.callsign === p) || {}).skill, size:u.sz, value:u.pv, scale:'as'});
+  }).filter(Boolean)};
+}
+// The open force is newer than its saved profile, so that profile is skipped
+function bundle(current, profiles, activeId, make){
+  const open = list(profiles).find(p => p.id === activeId);
+  return [...(current ? [make(current, open && open.profileName)] : []), ...list(profiles).filter(p => p.data && !(current && p.id === activeId)).map(p => make(p.data, p.profileName))];
+}
+const mercs = (d, l) => fromRecord(d, 'CC Mercs', l), chaos = (d, l) => fromRecord(d, 'Chaos Campaign', l);
+const sizeOf = x => x.loose.length + x.groups.reduce((n, g) => n + g.units.length, 0);
+function browserForces(){
+  const get = k => { try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } };
+  const id = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+  return [[get('btMercContract'), get('btMercUnitProfiles'), id('btMercActiveUnit'), mercs], [get('btChaosCampaign'), get('btChaosUnitProfiles'), id('btChaosActiveUnit'), chaos], [get('btAcesData'), get('btAcesForces'), id('btAcesActiveForce'), fromAces]]
+    .flatMap(a => { try { return bundle(...a); } catch(e){ return []; } }).filter(sizeOf);
+}
+function fileForces(text, name){
+  if (/^\s*[{[]/.test(text)){
+    let d; try { d = JSON.parse(text); } catch(e){ throw new Error('This file is damaged or incomplete, so it could not be read.'); }
+    if (d.format === FORMAT) throw new Error('That is a Map Campaign file. Use Import file at the top of the page for those.');
+    if (d.activeContract) return bundle(d.activeContract, d.unitProfiles, d.activeUnitId, mercs);
+    if (d.activeData) return bundle(d.activeData, d.savedForces, d.activeForceId, fromAces);
+    if (d.forceData) return [('gameMode' in d ? mercs : chaos)(d)];
+    if (Array.isArray(d.units)) return [fromAces(d)];
+    throw new Error('No force was found in this file. Choose an export from CC Mercs, Chaos Campaign or Aces, or a MekBay CSV.');
+  }
+  return [fromCsv(text, name)];
+}
+function fromCsv(text, name){
+  const rows = []; let row = [], cur = '', q = false; text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){ if (c === '"'){ if (text[i+1] === '"'){ cur += '"'; i++; } else q = false; } else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',' || c === '\n'){ row.push(cur.trim()); cur = ''; if (c === '\n'){ rows.push(row); row = []; } }
+    else if (c !== '\r') cur += c;
+  }
+  row.push(cur.trim()); rows.push(row);
+  const head = rows.shift().map(x => x.toLowerCase()), at = (...ks) => ks.map(k => head.indexOf(k)).find(i => i >= 0) ?? -1;
+  const ci = at('chassis'), un = at('unit'), mo = at('model'), gr = at('group', 'formation'), bv = at('bv'), pv = at('pv', 'adjustedpv'), sz = at('sz'), tn = at('tonnage', 'tons'), st = at('status'), pi = at('pilot');
+  if (ci < 0 && un < 0) throw new Error('This CSV needs a "chassis" or "unit" column. MekBay exports have one.');
+  const as = bv < 0 && pv >= 0, out = {app:'CSV', name:name.replace(/\.csv$/i, ''), groups:[], loose:[]};
+  for (const r of rows){
+    const v = i => i < 0 ? '' : r[i] || '', u = cleanUnit({name:ci >= 0 ? [v(ci), v(mo)].filter(Boolean).join(' ') : v(un), pilot:v(pi), size:as ? v(sz) || v(tn) : v(tn), value:as ? v(pv) : v(bv), scale:as ? 'as' : 'bt', status:statusOf(v(st))});
+    if (!u) continue;
+    const g = v(gr).split(' - ').pop().trim();
+    if (!g){ out.loose.push(u); continue; }
+    let f = out.groups.find(x => x.name === g); if (!f) out.groups.push(f = {name:g, units:[]});
+    f.units.push(u);
+  }
+  return out;
+}
+
+let found = [];
+$('fImport').onclick = () => { found = browserForces(); renderImportList(''); $('imp').showModal(); };
+function renderImportList(err){
+  $('impH').textContent = `Import units for ${sideName(orgSide)}`;
+  $('impBody').replaceChildren(...[
+    found.length ? h('ul', {className:'rows'}, found.map(x => h('li', {}, h('button', {type:'button', onclick(){ renderImportPreview(x); }},
+      h('span', {className:'nm'}, x.name, h('small', {className:'meta', style:'display:block;font-size:13px'}, `${x.app}, ${x.groups.length ? plural(x.groups.length, 'formation') : 'no formations'}`)), h('span', {className:'num meta'}, plural(sizeOf(x), 'unit')))))) 
+      : h('p', {}, 'No forces from CC Mercs, Chaos Campaign or Aces were found in this browser.'),
+    h('p', {style:'color:var(--text-dim)'}, 'If the force is on another device, export it there and choose the file. MekBay CSV files work too.'),
+    err && h('p', {className:'err', role:'alert'}, err),
+    h('div', {className:'foot'}, h('button', {type:'button', className:'btn', onclick(){ $('imp').close(); }}, 'Cancel'), h('button', {type:'button', className:'btn', onclick(){ $('impFile').click(); }}, 'Choose a file'))].filter(Boolean));
+}
+$('impFile').onchange = async function(){
+  const f = this.files[0]; this.value = ''; if (!f) return;
+  try {
+    const got = fileForces(await f.text(), f.name).filter(sizeOf);
+    if (!got.length) throw new Error('This file has no named units in it.');
+    if (got.length === 1) return renderImportPreview(got[0]);
+    found = got; renderImportList('');
+  } catch(e){ renderImportList(e.message); }
+};
+function renderImportPreview(x){
+  const has = allUnits(orgSide).length, who = sideName(orgSide);
+  const act = (label, fn, main) => h('button', {type:'button', className:'btn', ...(main ? {'aria-pressed':'true'} : {}), onclick(){ const t = fn(x); $('imp').close(); picked.clear(); refreshForce(); flash(t); }}, label);
+  $('impBody').replaceChildren(h('p', {style:'margin-top:0'}, `${x.name}, from ${x.app}`),
+    h('div', {className:'prev', tabIndex:0}, x.groups.map(g => [h('h3', {}, g.name || 'Unnamed formation'), g.units.map(u => unitRow(u, 'div'))]), x.loose.length ? [h('h3', {}, 'Not in a formation'), x.loose.map(u => unitRow(u, 'div'))] : []),
+    has ? h('p', {style:'color:var(--text-dim)'}, `Update refreshes the details of units ${who} already has and keeps your formations. New units go under "Not in a formation".`) : '',
+    h('div', {className:'foot'}, h('button', {type:'button', className:'btn', onclick(){ renderImportList(''); }}, 'Back'),
+      has ? [act('Replace force', x => importForce(x, true)), act('Add all', x => importForce(x, false)), act('Update', updateForce, true)] : act('Import', x => importForce(x, false), true)));
+}
+function importForce(x, replace){
+  commit(() => {
+    const S = doc.sides[orgSide]; if (replace){ S.formations = []; S.reserve = []; }
+    x.groups.forEach(g => S.formations.push(newFormation(g.name.slice(0, 60) || nextName(orgSide), g.units.map(cleanUnit)))); S.reserve.push(...x.loose.map(cleanUnit));
+  });
+  return `${plural(sizeOf(x), 'unit')} imported from ${x.app}. Undo takes ${sizeOf(x) === 1 ? 'it' : 'them'} out again.`;
+}
+function updateForce(x){
+  const src = [...x.groups.flatMap(g => g.units), ...x.loose], left = new Set(allUnits(orgSide).map(u => u.id)); let fresh = 0;
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  commit(() => {
+    const match = new Map();
+    // Exact unit and pilot pairs first, so two of the same 'Mech don't swap places; then by unit name alone
+    for (const strict of [true, false]) for (const n of src){
+      if (match.has(n)) continue;
+      const u = allUnits(orgSide).find(u => left.has(u.id) && same(u.name, n.name) && (!strict || same(u.pilot, n.pilot)));
+      if (u){ match.set(n, u); left.delete(u.id); }
+    }
+    for (const n of src){
+      const u = match.get(n);
+      if (!u){ doc.sides[orgSide].reserve.push(cleanUnit(n)); fresh++; continue; }
+      const {id, ...rest} = n; 
+      // Aces doesn't record damage, so its units keep the status set here
+      if (x.app === 'Aces') delete rest.status;
+      Object.assign(u, rest);
+    }
+  });
+  return `${plural(src.length - fresh, 'unit')} updated, ${fresh} added.` + (left.size ? ` ${plural(left.size, 'unit')} not in ${x.name} ${left.size === 1 ? 'was' : 'were'} left alone.` : '');
+}
+
 function sample(){
   const rows = ['~~~~~~gghh~~~~~~','~~~ggffghhmm~~~~','~~gggfffhmmmh~~~','~ggusffhhmmhhg~~','~gguuggshhmhgg~~','~~giggss~hhggff~',
     '~~wwgss~~~ggfff~','~www~~~~~~ssgff~','~~w~~ssss~~sggg~','~~~~sssuus~~ggh~','~aa~ssiiusd~~hh~','haag~sddddd~~hm~',
@@ -823,7 +1219,13 @@ function sample(){
     newSite('obj','blue','1103',{name:'Ridge relay', points:2, notes:'Capture the relay station.'}),
     newSite('obj','red','0311',{name:'Crystal field', points:2, notes:'Survey the site.'}),
     newSite('obj','red','0306',{name:'Sabotage the works', points:1, vis:'side', notes:'Win a battle here. Blue cannot see this objective.'})];
-  d.sites = d.sites.filter(s => d.map.hexes[s.hex]);
+  const u = (name, pilot, size, value, skill = '4/5', status = '') => cleanUnit({name, pilot, size, value, skill, status});
+  const put = (s, name, hex, units) => d.sides[s].formations.push({...newFormation(name, units), hex});
+  put('blue', 'Command Lance', '0404', [u('Marauder MAD-3R','Sample pilot A',75,1363), u('Griffin GRF-1N','Sample pilot B',55,1272), u('Wolverine WVR-6R','Sample pilot C',55,1101)]);
+  put('blue', 'Recon Lance', '0603', [u('Locust LCT-1V','Sample pilot D',20,432,'4/5','armor'), u('Wasp WSP-1A','Sample pilot E',20,384)]);
+  put('red', 'Assault Lance', '1315', [u('BattleMaster BLR-1G','Sample pilot F',85,1519), u('Warhammer WHM-6R','Sample pilot G',70,1299), u('Archer ARC-2R','Sample pilot H',70,1477,'4/5','struct')]);
+  put('red', 'Strike Lance', '', [u('Phoenix Hawk PXH-1','Sample pilot I',45,1041), u('Shadow Hawk SHD-2H','Sample pilot J',55,1064)]);
+  d.sides.red.reserve.push(u('Commando COM-2D','',25,541));
   return d;
 }
 

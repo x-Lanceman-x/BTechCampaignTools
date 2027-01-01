@@ -1,5 +1,5 @@
 const PREFIX = 'bt-mapcampaign-';
-const CACHE_NAME = PREFIX + 'v1'; // bump this
+const CACHE_NAME = PREFIX + 'v2'; // bump this
 
 self.addEventListener('install', () => self.skipWaiting());
 
