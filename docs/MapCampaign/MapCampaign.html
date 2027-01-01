@@ -1074,7 +1074,7 @@ $('force').addEventListener('keydown', e => {
 // ─────────────────────────────────────────
 function statusOf(v){
   v = String(v || '').toLowerCase();
-  return /destroy/.test(v) ? 'destroyed' : /crippl/.test(v) ? 'crippled' : /struct|crit/.test(v) ? 'struct' : /armor/.test(v) ? 'armor' : /unavail|salvage/.test(v) ? 'unavailable' : '';
+  return /destroy/.test(v) ? 'destroyed' : /crippl/.test(v) ? 'crippled' : /struct|crit/.test(v) ? 'struct' : /armor|damaged/.test(v) ? 'armor' : /unavail|salvage/.test(v) ? 'unavailable' : '';
 }
 const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
 function fromRecord(d, app, label){           // CC Mercs and Chaos Campaign share one force layout
