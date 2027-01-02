@@ -1,5 +1,5 @@
 const PREFIX = 'bt-mapcampaign-';
-const CACHE_NAME = PREFIX + 'v3'; // bump this
+const CACHE_NAME = PREFIX + 'v4'; // bump this
 
 const OFFLINE_FILES = ['./MapCampaign.html', './manifest.json', './Campaign16.png', './Campaign192.png', './Campaign512.png'];
 
