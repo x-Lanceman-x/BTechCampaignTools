@@ -68,6 +68,11 @@
   .notice{border:1px solid var(--gold);padding:6px 10px;margin:0 0 8px;color:var(--gold-light);}
   .notice .addrow{margin-top:6px;}
   #forceLink:not(:empty){padding:8px 18px 0;}
+  #camps{width:min(560px,95vw);} #campList{max-height:46dvh;overflow:auto;} #campList li{display:flex;gap:6px;align-items:center;border-bottom:1px solid var(--border);}
+  #campList [aria-current="true"] .nm{color:var(--gold-light);}
+  #remote{width:min(540px,95vw);} .lines{list-style:none;margin:0 0 12px;padding:0;max-height:44dvh;overflow:auto;} .lines li{padding:3px 0 3px 10px;border-left:2px solid var(--border);white-space:pre-wrap;overflow-wrap:anywhere;}
+  .lines li.battle,.lines li.message,#logList li.message{border-color:#fff6cf;color:#fff6cf;}
+  .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px;} .sides .btn{min-height:44px;white-space:normal;}
   #log{width:min(640px,95vw);} #logList{max-height:54dvh;overflow:auto;margin:0 0 12px;}
   #logList h3{font:600 16px var(--head);color:var(--gold-light);margin:12px 0 4px;} #logList ul{list-style:none;margin:0;padding:0;}
   #logList li{padding:3px 0 3px 10px;border-left:2px solid var(--border);overflow-wrap:anywhere;white-space:pre-wrap;} #logList li.battle{border-color:#fff6cf;color:#fff6cf;}
@@ -206,7 +211,7 @@
 <header class="top">
   <h1>Map Campaign</h1>
   <div class="cname" id="cname"></div>
-  <div class="group">
+  <div class="group" id="viewGrp">
     <span style="color:var(--text-dim)" id="viewLbl">View</span>
     <div class="seg" role="group" aria-labelledby="viewLbl" id="views">
       <button class="btn" data-view="gm">GM</button>
@@ -218,8 +223,8 @@
   <div class="group"><button class="btn" id="undo" title="Ctrl+Z">Undo</button><button class="btn" id="redo" title="Ctrl+Y">Redo</button></div>
   <div class="group">
     <button class="btn" id="setupBtn">Setup</button>
-    <button class="btn" id="exportBtn">Export file</button>
-    <button class="btn" id="importBtn">Import file</button>
+    <button class="btn" id="campBtn">Campaigns</button>
+    <button class="btn" id="remoteBtn">Remote play</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </div>
 </header>
@@ -250,7 +255,7 @@
   </div>
 </div>
 
-<div class="turn" id="turn"><strong id="turnLbl"></strong><button class="btn" id="turnBtn"></button><div class="contacts" id="contacts"></div><button class="btn" id="logBtn">Campaign log</button></div>
+<div class="turn" id="turn"><strong id="turnLbl"></strong><button class="btn" id="turnBtn"></button><div class="contacts" id="remoteBar"></div><div class="contacts" id="contacts"></div><button class="btn" id="logBtn">Campaign log</button></div>
 
 <section class="panel" id="blue" aria-label="Blue force"></section>
 <section class="panel" id="key" aria-label="Map key"></section>
@@ -287,7 +292,6 @@
     <label class="f"><span>GM notes, hidden from players</span><textarea id="sGm" maxlength="4000"></textarea></label>
     <label class="check"><input type="checkbox" id="sScan"> Show scanlines on the map</label>
     <div class="foot"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn" value="ok" aria-pressed="true" id="sSave">Save setup</button></div>
-    <div class="alt"><button type="button" class="btn danger" id="newBtn">New campaign</button><button type="button" class="btn" id="sampleBtn">Load sample map</button></div>
   </form>
 </dialog>
 
@@ -300,9 +304,19 @@
   <div id="selBar"></div>
 </dialog>
 
+<dialog id="camps" aria-labelledby="campsH">
+  <h2 id="campsH">Campaigns</h2>
+  <p class="src" style="margin:0 0 8px">Saved in this browser. Export a file to keep a backup or move one to another device.</p>
+  <ul class="rows" id="campList"></ul>
+  <div class="alt"><button class="btn" id="newBtn">New campaign</button><button class="btn" id="sampleBtn">Load sample map</button><button class="btn" id="importBtn">Import file</button><button class="btn" id="exportBtn">Export this campaign</button></div>
+  <div class="foot"><button class="btn" id="campClose" aria-pressed="true">Done</button></div>
+</dialog>
+
+<dialog id="remote" aria-labelledby="remH"><h2 id="remH"></h2><div id="remBody"></div></dialog>
+
 <dialog id="log" aria-labelledby="logH">
   <h2 id="logH">Campaign log</h2><div id="logList" tabindex="0"></div>
-  <label class="f"><span>Add a note</span><textarea id="logNote" maxlength="1000"></textarea></label>
+  <label class="f" id="logNoteF"><span>Add a note</span><textarea id="logNote" maxlength="1000"></textarea></label>
   <div class="foot"><button class="btn" id="logAdd">Add note</button><button class="btn" id="logClose" aria-pressed="true">Done</button></div>
 </dialog>
 
@@ -352,8 +366,9 @@ const sideLabel = (s, kind) => s === 'both' ? KINDS[kind].both : sideName(s);
 // ─────────────────────────────────────────
 // CAMPAIGN DATA
 // ─────────────────────────────────────────
-const STORE = 'btMapCampaign', PREFS = 'btMapCampaignPrefs', FORMAT = 'bt-map-campaign', VERSION = 1;
+const OLD_STORE = 'btMapCampaign', STORE = 'btMapCampaign:', OPEN = 'btMapCampaignOpen', PREFS = 'btMapCampaignPrefs', FORMAT = 'bt-map-campaign', VERSION = 1;
 const MIN = 4, MAX = 40;
+const readKey = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const keyOf = (c, r) => String(c).padStart(2,'0') + String(r).padStart(2,'0');
 const colRow = k => [+k.slice(0,2), +k.slice(2)];
@@ -370,7 +385,8 @@ function blank(){
     sides:{blue:newSide(), red:newSide()},
     limits:{formations:'', units:'', points:''},   // blank means no limit
     phases:[], turn:{n:0, phase:0},          // turn 0 is setup, before play starts
-    log:[]};                               // {turn, phase, kind, text}
+    log:[],                                // {turn, phase, kind, text}
+    remote:null};                          // remote play: {seq, from, stamp, replyTo, since} of the last hand-off
 }
 
 // Rebuild anything loaded from a file or storage so only expected values get through
@@ -408,9 +424,21 @@ function clean(raw){
   }
   for (const k in out.limits) out.limits[k] = limit((raw.limits || {})[k]);
   out.phases = arr(raw.phases).map(x => str(x, 30).trim()).filter(Boolean).slice(0, 12);
+  out.remote = cleanRemote(raw.remote);
   const T = raw.turn || {}; out.turn.n = Math.min(9999, Math.max(0, Math.round(+T.n) || 0)); out.turn.phase = Math.min(Math.max(0, out.phases.length - 1), Math.max(0, Math.round(+T.phase) || 0));
   out.log = arr(raw.log).filter(x => x && typeof x.text === 'string').slice(-2000).map(x => ({turn:Math.max(0, Math.round(+x.turn) || 0), phase:str(x.phase, 30), kind:str(x.kind, 12), text:str(x.text, 1500)}));
   return out;
+}
+function cleanRemote(x){
+  if (!x || typeof x !== 'object') return null;
+  const n = v => Math.max(0, Math.round(+v) || 0), t = v => String(v ?? '').slice(0, 40);
+  return {seq:n(x.seq), from:SIDES.includes(x.from) ? x.from : 'blue', stamp:t(x.stamp), replyTo:t(x.replyTo), since:n(x.since)};
+}
+// play is this device's part in a remote game. It stays in this browser and is never sent.
+function cleanPlay(x){
+  if (!x || !SIDES.includes(x.side)) return null;
+  const t = v => String(v ?? '').slice(0, 40);
+  return {side:x.side, gm:!!x.gm, locked:!!x.locked, since:Math.max(0, Math.round(+x.since) || 0), sentStamp:t(x.sentStamp), openedStamp:t(x.openedStamp), sent:typeof x.sent === 'string' ? x.sent : ''};
 }
 const limit = v => +v >= 1 ? Math.min(9999999, Math.round(+v)) : '';
 const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return n > 0 && n < 1e7 ? n : ''; };
@@ -430,40 +458,55 @@ function newSite(kind, side, hex, extra){
 }
 const siteName = s => s.name || KINDS[s.kind].name;
 
-let doc = blank(), firstRun = true;
+let doc = blank(), play = null, firstRun = true;
 let prefs = {scan:true, view:'gm'};
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS)) || {}); } catch(e){}
 if (!['gm','table','blue','red'].includes(prefs.view)) prefs.view = 'gm';
-let loadError = '', saved = null;
-try {
-  saved = localStorage.getItem(STORE);
-  if (saved){ doc = clean(JSON.parse(saved)); firstRun = false; }
-} catch(e){
-  if (saved) loadError = 'The saved campaign could not be read, so a new one was started. The unreadable copy was kept in this browser.';
-  try { if (saved) localStorage.setItem(STORE + 'Unreadable', saved); } catch(e2){}
+let loadError = '';
+function readCampaign(id){
+  const x = JSON.parse(localStorage.getItem(STORE + id));
+  return {doc:clean(x.doc), play:cleanPlay(x.play)};
 }
+{
+  const id = readKey(OPEN), kept = id && readKey(STORE + id), old = readKey(OLD_STORE);
+  try {
+    if (kept) ({doc, play} = readCampaign(id));
+    else if (old) doc = clean(JSON.parse(old));      // saved before there was a campaign list
+    firstRun = !kept && !old;
+  } catch(e){
+    loadError = 'The saved campaign could not be read, so a new one was started. The unreadable copy was kept in this browser.';
+    try { localStorage.setItem(OLD_STORE + 'Unreadable', kept || old); } catch(e2){}
+  }
+  if (old && !kept){ try { save(); } catch(e){} if (!loadError && readKey(STORE + doc.id)) try { localStorage.removeItem(OLD_STORE); } catch(e){} }
+}
+if (play && ![play.side, play.gm && 'gm'].includes(prefs.view)) prefs.view = play.side;
 
 function save(){
-  try { localStorage.setItem(STORE, JSON.stringify(doc)); }
-  catch(e){ say('This browser could not save the campaign. Export a file to keep your work.', true); }
+  try {
+    localStorage.setItem(STORE + doc.id, JSON.stringify({saved:Date.now(), play, doc}));
+    localStorage.setItem(OPEN, doc.id);
+  } catch(e){ say('This browser could not save the campaign. Export a file to keep your work.', true); }
 }
 function savePrefs(){ try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch(e){} }
 
 // ── Undo: each entry is the whole campaign before a change ──
 const undoStack = [], redoStack = [];
 function note(kind, text){
-  if (!doc.turn.n && kind !== 'note' && kind !== 'battle') return;   // moving pieces around during setup isn't history
+  if (!doc.turn.n && !['note','battle','message'].includes(kind)) return;   // moving pieces around during setup isn't history
   doc.log.push({turn:doc.turn.n, phase:doc.phases[doc.turn.phase] || '', kind, text});
-  if (doc.log.length > 2000) doc.log.shift();
+  if (doc.log.length > 2000){ doc.log.shift(); if (play && play.since) play.since--; }
 }
 function push(before){
   if (before === JSON.stringify(doc)) return false;
   undoStack.push({json:before, by:prefs.view}); if (undoStack.length > 100) undoStack.shift();
   redoStack.length = 0; save(); syncTools(); return true;
 }
-function commit(fn){ const b = JSON.stringify(doc); fn(); return push(b); }
+function commit(fn){
+  if (locked()){ say(`It's ${sideName(other(play.side))}'s turn. Open their reply to carry on.`, true); return false; }
+  const b = JSON.stringify(doc); fn(); return push(b); }
 // Players can only step through their own view's changes, so Undo never reverses another player or the GM
-const canStep = st => st.length > 0 && (isGM() || st[st.length - 1].by === prefs.view);
+const views = () => play ? [...(play.gm ? ['gm'] : []), play.side] : ['gm','table','blue','red'];
+const canStep = st => st.length > 0 && !locked() && (isGM() || st[st.length - 1].by === prefs.view);
 function step(from, to){
   if (!canStep(from)) return;
   const e = from.pop();
@@ -481,8 +524,11 @@ function canSee(site, view = prefs.view){
   return site.side === view;
 }
 const isGM = () => prefs.view === 'gm';
+const locked = () => !!(play && play.locked);       // our turn has been sent and we're waiting for a reply
+const canBuild = () => isGM() && !locked();
 // On the shared screen either player can manage their force; a private view manages only its own
-const canEdit = s => ['gm','table',s].includes(prefs.view);
+// and in a remote game each player manages only their own side
+const canEdit = s => !locked() && (play ? s === play.side : ['gm','table',s].includes(prefs.view));
 // Everyone sees every formation for now. Double-blind play would decide that here.
 const canSeeFormation = () => true;
 
@@ -627,7 +673,7 @@ function renderSel(){
   }
 }
 function renderHover(){
-  const p = $('hov'), radius = !placing && ['paint','clear'].includes(tool) && isGM() ? brush : 0;
+  const p = $('hov'), radius = !placing && ['paint','clear'].includes(tool) && canBuild() ? brush : 0;
   p.toggleAttribute('hidden', !hovKey);
   if (hovKey) p.setAttribute('d', within(...colRow(hovKey), radius).map(k => {
     const [x, y] = center(...colRow(k)); return 'M' + corners().map(([a, b]) => (a+x).toFixed(1) + ' ' + (b+y).toFixed(1)).join('L') + 'z';
@@ -644,7 +690,7 @@ function hexIcon(id){
     el('path', {d:HEX, fill:t.color, 'fill-opacity':.1, stroke:'#55451a', 'stroke-width':2}), el('use', {href:'#t-' + id, style:`color:${t.color}`}));
 }
 function renderKey(){
-  const gm = isGM();
+  const gm = canBuild();
   $('key').replaceChildren(h('h2', {}, 'Map key'),
     h('div', {className:'terrains'}, Object.entries(TERRAIN).map(([id, t]) => gm
       ? h('button', {type:'button', 'aria-pressed':String(terrain === id), title:'Paint ' + t.name.toLowerCase(), onclick(){
@@ -767,7 +813,7 @@ function renderSide(s){
   $(s).replaceChildren(h('h2', {}, sideName(s)),
     scoreRow(s), ...forceList(s),
     ...list('base', 'Home bases'), ...list('lz', 'Landing zones'), ...list('obj', 'Objectives'));
-  if (!mine.length && isGM()) $(s).append(h('p', {style:'margin-top:12px'}, 'Use the Place tools to give this side a base, landing zones and objectives.'));
+  if (!mine.length && canBuild()) $(s).append(h('p', {style:'margin-top:12px'}, 'Use the Place tools to give this side a base, landing zones and objectives.'));
   $(s).scrollTop = keep;
 }
 
@@ -785,7 +831,7 @@ const siteById = id => doc.sites.find(s => s.id === id);
 
 function siteCard(s){
   const id = s.id, S = () => siteById(id) || {}, title = KINDS[s.kind].name;
-  if (!isGM()) return h('div', {className:'card side-' + s.side},
+  if (!canBuild()) return h('div', {className:'card side-' + s.side},
     h('div', {className:'head'}, icon(s), siteName(s)),
     h('p', {}, `${title}, ${sideLabel(s.side, s.kind)}${s.points !== '' ? `, ${s.points} point${s.points === 1 ? '' : 's'}` : ''}`),
     s.notes && h('p', {className:'note'}, s.notes));
@@ -809,7 +855,7 @@ function siteCard(s){
 }
 function modCard(k, m){
   const id = m.id, M = () => ((doc.map.hexes[k] || {}).mods || []).find(x => x.id === id) || {};
-  if (!isGM()) return h('div', {className:'card'}, h('div', {className:'head', style:'--c:var(--gold-light)'}, m.name || 'Modifier'), m.notes && h('p', {className:'note'}, m.notes));
+  if (!canBuild()) return h('div', {className:'card'}, h('div', {className:'head', style:'--c:var(--gold-light)'}, m.name || 'Modifier'), m.notes && h('p', {className:'note'}, m.notes));
   return h('div', {className:'card'},
     h('div', {className:'head', style:'--c:var(--gold-light)'}, 'Modifier', h('button', {type:'button', className:'btn danger', onclick(){
       commit(() => { const hx = doc.map.hexes[k]; hx.mods = hx.mods.filter(x => x.id !== id); if (!hx.mods.length) delete hx.mods; if (!hx.t && !hx.mods && !hx.held) delete doc.map.hexes[k]; });
@@ -831,12 +877,12 @@ function setTerrain(k, t){
   if (hx.t || hx.mods || hx.held) doc.map.hexes[k] = hx; else delete doc.map.hexes[k];
 }
 function renderDetails(){
-  const box = $('details'), k = selKey, gm = isGM(), chosen = formById(selForm);
+  const box = $('details'), k = selKey, gm = canBuild(), chosen = formById(selForm);
   if (!k && chosen && !chosen.f.hex){ box.replaceChildren(h('h2', {}, 'Formation'), formCard(chosen.f, chosen.s)); return; }
   if (!k){
-    box.replaceChildren(h('h2', {}, doc.briefing || (gm && doc.gmNotes) ? 'Briefing' : 'Hex details'),
+    box.replaceChildren(h('h2', {}, doc.briefing || (isGM() && doc.gmNotes) ? 'Briefing' : 'Hex details'),
       doc.briefing && h('p', {className:'note'}, doc.briefing) || '',
-      gm && doc.gmNotes ? h('h3', {}, 'GM notes') : '', gm && doc.gmNotes ? h('p', {className:'note'}, doc.gmNotes) : '',
+      isGM() && doc.gmNotes ? h('h3', {}, 'GM notes') : '', isGM() && doc.gmNotes ? h('p', {className:'note'}, doc.gmNotes) : '',
       h('p', {}, gm ? 'Use Select and choose a hex to see or edit it.' : 'Choose a hex to see what is there.'));
     return;
   }
@@ -846,8 +892,9 @@ function renderDetails(){
   const web = location.protocol.startsWith('http');
   out.push(h('p', {}, gm ? '' : t ? t.name + '. ' : 'No terrain set. ', t ? t.table ? ['Battles here use Map Selector table ', `${t.table}. `, web && h('a', {className:'link', href:`../MapSelector/MapsheetSelector.html#table=${t.table}`, target:'_blank', rel:'noopener'}, 'Roll maps')] : 'No Map Selector table for this terrain.' : ''));
   const inHex = formations().filter(x => x.f.hex === k && canSeeFormation(x));
-  if (isClash(inHex)) out.push(h('div', {className:'notice'}, 'Both sides have formations here.', h('div', {className:'addrow'}, h('button', {type:'button', className:'btn', onclick(){ openBattle(k); }}, 'Record battle'))));
-  out.push(pick('Controlled by', hx.held || '', [['','Nobody'], ...SIDES.map(x => [x, sideName(x)])], v => setHeld(k, v)));
+  if (isClash(inHex)) out.push(h('div', {className:'notice'}, 'Both sides have formations here.', !locked() && h('div', {className:'addrow'}, h('button', {type:'button', className:'btn', onclick(){ openBattle(k); }}, 'Record battle'))));
+  if (locked()){ if (hx.held) out.push(h('p', {}, `Controlled by ${sideName(hx.held)}.`)); }
+  else out.push(pick('Controlled by', hx.held || '', [['','Nobody'], ...SIDES.map(x => [x, sideName(x)])], v => setHeld(k, v)));
   const here = formations().filter(x => x.f.hex === k && canSeeFormation(x)).sort((a, b) => (b.f.id === selForm) - (a.f.id === selForm));
   out.push(...here.map(x => formCard(x.f, x.s)), ...sites.map(siteCard), ...(hx.mods || []).map(m => modCard(k, m)));
   if (gm) out.push(h('h3', {}, 'Add to this hex'), h('div', {className:'addrow'},
@@ -863,9 +910,10 @@ function renderDetails(){
 // ─────────────────────────────────────────
 let tool = firstRun ? 'paint' : 'select', terrain = 'grass', brush = 0, side = 'blue';
 const pressed = (root, attr, val) => root.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
-function activeTool(){ return isGM() ? tool : 'select'; }
+function activeTool(){ return canBuild() ? tool : 'select'; }
 function syncTools(){
-  $('tools').hidden = $('setupBtn').hidden = !isGM();   // Setup holds the GM notes
+  $('tools').hidden = $('setupBtn').hidden = !canBuild();   // Setup holds the GM notes
+  const vs = views(); document.querySelectorAll('#views button').forEach(b => { b.hidden = !vs.includes(b.dataset.view); }); $('viewGrp').hidden = vs.length < 2;
   pressed($('toolBtns'), 'tool', tool); pressed($('placeBtns'), 'tool', tool);
   pressed($('brush'), 'r', brush); pressed($('side'), 'side', side); pressed($('views'), 'view', prefs.view);
   $('undo').disabled = !canStep(undoStack); $('redo').disabled = !canStep(redoStack);
@@ -873,7 +921,7 @@ function syncTools(){
   const pf = placing && formById(placing);
   $('map').classList.toggle('placing', !!pf);
   $('hint').textContent = pf ? `Choose a hex for ${pf.f.name || 'this formation'}. Press Escape to cancel.` : 'Choose a terrain in the map key, then drag across the map to paint. Use Setup to change the map size.';
-  $('hint').hidden = !(pf || isGM() && !Object.keys(doc.map.hexes).length && !doc.sites.length);
+  $('hint').hidden = !(pf || canBuild() && !Object.keys(doc.map.hexes).length && !doc.sites.length);
 }
 function setTool(t){ tool = t; placing = null; syncTools(); renderHover(); }
 function bindSeg(id, fn){ $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) fn(b.dataset); }); }
@@ -1013,7 +1061,7 @@ addEventListener('keydown', e => {
   if (ctrl && (key === 'z' || key === 'y')){ e.preventDefault(); (key === 'y' || e.shiftKey) ? step(redoStack, undoStack) : step(undoStack, redoStack); return; }
   if (ctrl || e.altKey) return;
   const t = {v:'select', p:'paint', f:'fill', c:'clear', b:'base', l:'lz', o:'obj'}[key];
-  if (t && isGM()) return setTool(t);
+  if (t && canBuild()) return setTool(t);
   if (key === 'escape'){ if (placing){ placing = null; return syncTools(); } selForm = null; select(null); renderSites(); return SIDES.forEach(renderSide); }
   if (e.target !== map) return;
   if (key === ' '){ e.preventDefault(); spaceDown = true; return; }
@@ -1034,12 +1082,6 @@ addEventListener('blur', () => { spaceDown = false; });
 // ─────────────────────────────────────────
 let msgTimer;
 function say(t, err){ const m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.textContent = ''; }, err ? 9000 : 5000); }
-const hasWork = () => Object.keys(doc.map.hexes).length || doc.sites.length || SIDES.some(s => allUnits(s).length || doc.sides[s].formations.length);
-function replaceDoc(next, text){
-  if (hasWork() && !confirm(`Replace "${doc.name}"? Export it first if you want to keep a copy.`)) return false;
-  commit(() => { doc = next; }); syncLinks(); selKey = selForm = placing = null; hovKey = null; renderAll(); fit(); say(text); return true;
-}
-
 $('setupBtn').onclick = () => {
   $('sName').value = doc.name; $('sBlue').value = doc.sides.blue.name; $('sRed').value = doc.sides.red.name;
   $('sBlue').placeholder = 'Blue'; $('sRed').placeholder = 'Red';
@@ -1071,23 +1113,185 @@ $('setupForm').addEventListener('submit', e => {
   if (selKey && off(selKey)) selKey = null;
   hovKey = null; renderAll(); if (resized) fit(); say('Setup saved.');
 });
-$('newBtn').onclick = () => { if (replaceDoc(blank(), 'New campaign started.')){ tool = 'paint'; syncTools(); $('setup').close(); } };
-$('sampleBtn').onclick = () => { if (replaceDoc(sample(), 'Sample map loaded.')){ tool = 'select'; syncTools(); $('setup').close(); } };
 
-$('exportBtn').onclick = () => {
-  const a = h('a', {href:URL.createObjectURL(new Blob([JSON.stringify(doc, null, 1)], {type:'application/json'})),
-    download:`map-campaign-${doc.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'file'}.json`});
+// Switch to another campaign. Each one is saved as it changes, so nothing here needs saving first.
+function openCampaign(next, part, text){
+  const wasRemote = !!play;
+  doc = next; play = part || null; undoStack.length = redoStack.length = 0;
+  selKey = selForm = placing = hovKey = null;
+  if (play ? !views().includes(prefs.view) || !wasRemote : wasRemote) prefs.view = play ? play.side : 'gm';
+  savePrefs(); syncLinks(); save(); renderAll(); fit(); if (text) say(text);
+}
+function savedCampaigns(){
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i); if (!k.startsWith(STORE)) continue;
+      try { const x = JSON.parse(localStorage.getItem(k)); out.push({id:k.slice(STORE.length), name:String(x.doc.name || 'Untitled campaign'), turn:+(x.doc.turn || {}).n || 0, play:cleanPlay(x.play), sides:x.doc.sides || {}, saved:+x.saved || 0}); } catch(e){}
+    }
+  } catch(e){}
+  return out.sort((a, b) => b.saved - a.saved);
+}
+function renderCampaigns(){
+  const all = savedCampaigns(), nameOf = (x, s) => String((x.sides[s] || {}).name || '') || (s === 'blue' ? 'Blue' : 'Red');
+  $('campList').replaceChildren(...(all.length ? all.map(x => h('li', {}, h('button', {type:'button', 'aria-current':String(x.id === doc.id), onclick(){
+      if (x.id !== doc.id) try { const c = readCampaign(x.id); openCampaign(c.doc, c.play, `Opened ${c.doc.name}.`); } catch(e){ return say('That campaign could not be read.', true); }
+      tool = 'select'; syncTools(); $('camps').close();
+    }}, h('span', {className:'nm'}, x.name, h('small', {className:'meta', style:'display:block;font-size:13px'}, (x.turn ? `Turn ${x.turn}` : 'Setting up') + (x.play ? `. Remote, ${x.play.locked ? 'waiting for ' + nameOf(x, other(x.play.side)) : 'your turn'}` : ''))), x.id === doc.id && h('span', {className:'meta'}, 'Open now')),
+    h('button', {type:'button', className:'btn danger', style:'width:auto', 'aria-label':`Delete ${x.name}`, onclick(){
+      if (!confirm(`Delete "${x.name}" from this browser? This can't be undone.`)) return;
+      try { localStorage.removeItem(STORE + x.id); } catch(e){}
+      if (x.id === doc.id){ const n = savedCampaigns()[0]; let c = null; try { c = n && readCampaign(n.id); } catch(e){} openCampaign(c ? c.doc : blank(), c && c.play); }
+      renderCampaigns();
+    }}, 'Delete'))) : [h('li', {}, h('p', {style:'margin:4px 0;color:var(--text-dim)'}, 'Nothing saved yet. This campaign is saved after your first change.'))]));
+}
+$('campBtn').onclick = () => { renderCampaigns(); $('camps').showModal(); };
+$('campClose').onclick = () => $('camps').close();
+$('newBtn').onclick = () => { openCampaign(blank(), null, 'New campaign started.'); tool = 'paint'; syncTools(); $('camps').close(); };
+$('sampleBtn').onclick = () => { openCampaign(sample(), null, 'Sample map loaded.'); tool = 'select'; syncTools(); $('camps').close(); };
+
+const slug = t => t.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'campaign';
+function download(text, name){
+  const a = h('a', {href:URL.createObjectURL(new Blob([text], {type:'application/json'})), download:name});
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  say('Campaign exported. The file includes GM notes and hidden objectives.');
+}
+$('exportBtn').onclick = () => {
+  if (play) download(pack('backup', {doc, play}), `map-campaign-${slug(doc.name)}-backup.json`);
+  else download(JSON.stringify(doc, null, 1), `map-campaign-${slug(doc.name)}.json`);
+  $('camps').close(); say(play ? 'Backup exported. It is for your own use, not for your opponent.' : 'Campaign exported. The file includes GM notes and hidden objectives.');
 };
 $('importBtn').onclick = () => $('file').click();
 $('file').onchange = async function(){
   const f = this.files[0]; this.value = ''; if (!f) return;
-  try {
-    let raw; try { raw = JSON.parse(await f.text()); } catch(e){ throw new Error('This file could not be read as a campaign file.'); }
-    const next = clean(raw); replaceDoc(next, `Imported ${next.name}.`);
-  } catch(e){ say(e.message, true); }
+  try { openFile(await f.text()); } catch(e){ $('camps').close(); if ($('remote').open) renderRemote(e.message); else say(e.message, true); }
 };
+const keptCopy = id => { try { return id === doc.id ? {doc, play} : readKey(STORE + id) ? readCampaign(id) : null; } catch(e){ return null; } };
+function openFile(text){
+  let raw; try { raw = JSON.parse(text); } catch(e){ throw new Error('This file could not be read as a campaign file.'); }
+  if (raw && raw.format === TURN_FORMAT){
+    const x = unpack(raw), next = clean(x.doc);
+    if (raw.kind === 'turn') return receiveTurn(next);
+    const part = cleanPlay(x.play);
+    if (keptCopy(next.id) && !confirm(`Replace the copy of "${next.name}" in this browser with this backup?`)) return;
+    $('camps').close(); $('remote').close(); return openCampaign(next, part, `Restored ${next.name}.`);
+  }
+  const next = clean(raw), had = keptCopy(next.id); next.remote = null;
+  if (had && !confirm(`"${next.name}" is already in this browser. Replace it with this file?`)) return;
+  $('camps').close(); $('remote').close();
+  if (had && next.id === doc.id && !play){ commit(() => { doc = next; }); syncLinks(); selKey = selForm = placing = hovKey = null; renderAll(); fit(); say(`Imported ${next.name}.`); }
+  else openCampaign(next, null, `Imported ${next.name}.`);
+}
+
+// ─────────────────────────────────────────
+// REMOTE PLAY — two players pass one file back and forth. There is no server.
+// ─────────────────────────────────────────
+const TURN_FORMAT = 'bt-map-campaign-turn';
+// Lightly scrambled so nobody reads hidden objectives by accident. This is not encryption.
+const mix = b => { for (let i = 0; i < b.length; i++) b[i] ^= (i * 31 + 89) & 255; return b; };
+function pack(kind, data){
+  const b = mix(new TextEncoder().encode(JSON.stringify(data))); let bin = '';
+  for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192));
+  return JSON.stringify({format:TURN_FORMAT, version:VERSION, kind, about:'Open this file in Map Campaign.', data:btoa(bin)});
+}
+function unpack(raw){
+  if (+raw.version > VERSION) throw new Error('This file was made with a newer version of Map Campaign. Reload the app and try again.');
+  if (!['turn','backup'].includes(raw.kind)) throw new Error('This is not a Map Campaign file.');
+  try { return JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(mix(Uint8Array.from(atob(raw.data), c => c.charCodeAt(0))))); }
+  catch(e){ throw new Error('This turn file is damaged or incomplete. Ask your opponent to send it again.'); }
+}
+const rival = () => sideName(other(play.side));
+const turnFileName = () => `${slug(doc.name)}-for-${slug(rival())}-${doc.remote.seq}.json`;
+
+function startRemote(s){
+  play = cleanPlay({side:s, gm:true, since:doc.log.length}); doc.remote = {seq:0, from:s, stamp:'', replyTo:'', since:0};
+  undoStack.length = redoStack.length = 0; prefs.view = 'gm'; placing = null; savePrefs(); syncLinks(); save(); renderAll(); renderRemote();
+}
+function sendTurn(message){
+  syncLinks();                                       // include the latest tracker status
+  if (message) commit(() => note('message', `${sideName(play.side)} says: ${message}`));
+  const stamp = uid() + uid();
+  doc.remote = {seq:doc.remote.seq + 1, from:play.side, stamp, replyTo:play.openedStamp, since:play.since};
+  play.sent = pack('turn', {doc}); play.sentStamp = stamp; play.locked = true;
+  undoStack.length = redoStack.length = 0; placing = null; save(); syncLinks(); renderAll();
+  download(play.sent, turnFileName()); renderRemote();
+}
+function takeBack(){
+  if (!confirm(`Take your turn back? Only do this if ${rival()} hasn't opened it yet. You'll need to send a new file when you finish.`)) return;
+  doc.remote.seq--; play.locked = false; play.sent = ''; syncLinks(); save(); renderAll(); renderRemote();
+}
+function stopRemote(){
+  if (!confirm('Stop remote play? This copy becomes an ordinary shared-screen campaign, and turn files for it can no longer be exchanged from here.')) return;
+  play = null; doc.remote = null; prefs.view = 'gm'; savePrefs(); syncLinks(); save(); renderAll(); $('remote').close(); say('Remote play stopped.');
+}
+// Decide whether a turn file follows on from the copy here. Returns {error} to refuse it or {ask} to confirm first.
+function checkTurn(next, mine){
+  const r = next.remote, from = next.sides[r.from].name || (r.from === 'blue' ? 'Blue' : 'Red');
+  if (!mine) return {};
+  if (!mine.play) return {ask:`"${next.name}" is already in this browser as a shared-screen campaign. Replace that copy and play it remotely?`};
+  const p = mine.play, seq = mine.doc.remote ? mine.doc.remote.seq : 0;
+  if (r.from === p.side) return {error:'This is your own turn file. Send it to your opponent, and open the one they send back.'};
+  if (r.stamp === p.openedStamp) return {error:p.locked ? 'You have already opened this turn and replied to it.' : 'You already have this turn open.'};
+  if (r.seq < seq || p.locked && r.seq <= seq) return {error:p.locked && r.seq === seq - 1
+    ? `This is an earlier turn, and you have already replied. If ${from} sent it again with changes, use Take turn back first, then open it.`
+    : 'This turn file is older than the game you have here, so it was not opened. Ask for the latest one.'};
+  if (p.locked && r.replyTo === p.sentStamp) return {};
+  if (p.locked) return {ask:`This reply doesn't follow on from the last turn you sent. ${from} may have opened an earlier version of it. Open it anyway and lose your last turn's changes?`};
+  if (r.seq === seq) return {ask:`${from} has sent this turn again with changes. Open the new version? Anything you've done since opening the old one will be lost.`};
+  return {ask:`${from} opened your turn before you took it back. Open their reply? Anything you've changed since then will be lost.`};
+}
+function receiveTurn(next){
+  if (!next.remote || !next.remote.stamp) throw new Error('This turn file is damaged or incomplete. Ask your opponent to send it again.');
+  const mine = keptCopy(next.id), r = next.remote, v = checkTurn(next, mine);
+  if (v.error) throw new Error(v.error);
+  if (v.ask && !confirm(v.ask)) return;
+  const old = mine && mine.play, part = cleanPlay({side:other(r.from), gm:old && old.gm, openedStamp:r.stamp, sentStamp:old && old.sentStamp, since:next.log.length});
+  const news = next.log.slice(r.since);
+  $('camps').close(); openCampaign(next, part); tool = 'select'; syncTools();
+  showNews(news, !old);
+}
+function showNews(news, first){
+  $('remH').textContent = first ? `You're playing ${sideName(play.side)} in ${doc.name}` : `${rival()}'s turn is in`;
+  $('remBody').replaceChildren(...[
+    first && doc.briefing && h('p', {className:'note'}, doc.briefing),
+    news.length ? h('p', {className:'src', style:'margin:0 0 6px'}, `What ${rival()} did:`) : h('p', {className:'src'}, `${rival()} recorded no moves, battles or scores. Changes made while setting up aren't listed.`),
+    news.length ? h('ul', {className:'lines', tabIndex:0}, news.map(x => h('li', {className:x.kind}, x.text))) : null,
+    first && h('p', {className:'src'}, `Add or import your units, place your formations, then use Finish and send.`),
+    h('div', {className:'foot'}, h('button', {type:'button', className:'btn', 'aria-pressed':'true', onclick(){ $('remote').close(); }}, 'Start my turn'))].filter(Boolean));
+  if (!$('remote').open) $('remote').showModal();
+}
+function renderRemote(err){
+  const btn = (t, fn, main, danger) => h('button', {type:'button', className:'btn' + (danger ? ' danger' : ''), ...(main ? {'aria-pressed':'true'} : {}), onclick:fn}, t);
+  const open = main => btn('Open turn file', () => $('file').click(), main), close = btn('Close', () => $('remote').close());
+  const bad = err ? h('p', {className:'err', role:'alert'}, err) : null, p = (...t) => h('p', {style:'margin:0 0 12px'}, ...t);
+  let body;
+  if (!play){
+    $('remH').textContent = 'Play remotely';
+    body = [p('Two players take turns by sending each other a file, by email, Discord or anything else.'), bad,
+      h('h3', {style:'margin:0 0 6px;font:inherit;font-weight:700;color:var(--gold-light)'}, 'Start with this campaign'),
+      p(`Finish the map first. You stay the GM, so you can still change the map later. Choose the side you'll play in ${doc.name}:`),
+      h('div', {className:'sides'}, SIDES.map(s => { const b = btn(`Play ${sideName(s)}`, () => startRemote(s)); b.style.cssText = `border-color:var(--${s});color:var(--${s})`; return b; })),
+      h('h3', {style:'margin:0 0 6px;font:inherit;font-weight:700;color:var(--gold-light)'}, 'Join a game'), p('Open the turn file your opponent sent you. It sets your side for you.'),
+      h('div', {className:'foot'}, close, open(false))];
+  } else if (!play.locked){
+    $('remH').textContent = `Your turn, ${sideName(play.side)}`;
+    const msg = h('textarea', {maxLength:500, id:'remMsg'});
+    body = [bad, p(`When you finish, your campaign is saved as a file for ${rival()}. Your copy locks until you open their reply.`), field(`Message to ${rival()}, if you like`, msg),
+      h('div', {className:'foot'}, close, open(false), btn('Finish and send', () => sendTurn(msg.value.trim()), true)),
+      h('div', {className:'alt'}, btn('Stop remote play', stopRemote, false, true))];
+  } else {
+    $('remH').textContent = `Waiting for ${rival()}`;
+    const file = new File([play.sent], turnFileName(), {type:'application/json'}), share = navigator.canShare && navigator.canShare({files:[file]});
+    body = [bad, p(`Send ${turnFileName()} to ${rival()}. It should be in your downloads. When they send a file back, open it here.`),
+      h('div', {className:'foot', style:'justify-content:flex-start'}, open(true), play.sent && btn('Save the file again', () => download(play.sent, turnFileName())), share && btn('Share the file', () => navigator.share({files:[file]}).catch(() => {}))),
+      h('div', {className:'alt'}, btn('Take turn back', takeBack), btn('Stop remote play', stopRemote, false, true), close)];
+  }
+  $('remBody').replaceChildren(...body.filter(Boolean));
+}
+$('remoteBtn').onclick = () => { renderRemote(); $('remote').showModal(); };
+function renderRemoteBar(){
+  $('remoteBar').replaceChildren(...(play ? [h('span', {style:`color:var(--${play.side})`}, locked() ? `Waiting for ${rival()}` : `Your turn, ${sideName(play.side)}`),
+    h('button', {type:'button', className:'btn', onclick(){ $('remoteBtn').click(); }}, locked() ? 'Open their reply' : 'Finish and send')] : []));
+}
 
 // ─────────────────────────────────────────
 // FORCE ORGANIZER
@@ -1109,6 +1313,7 @@ function refreshForce(){ renderForce(); refreshAll(); }
 function nextName(s){ const n = new Set(doc.sides[s].formations.map(f => f.name)); let i = 1; while (n.has('Formation ' + i)) i++; return 'Formation ' + i; }
 
 function renderForce(){
+  if (!canEdit(orgSide)) return $('force').close();
   const s = orgSide, side = doc.sides[s], body = $('forceBody'), keep = body.scrollTop, focus = document.activeElement && document.activeElement.dataset.fid;
   const us = allUnits(s); picked = new Set([...picked].filter(id => us.some(u => u.id === id)));
   $('forceH').textContent = sideName(s) + ' force'; $('forceH').style.color = `var(--${s})`;
@@ -1209,7 +1414,6 @@ function bundle(current, profiles, activeId, make){
 }
 const mercs = (d, l) => fromRecord(d, 'CC Mercs', l), chaos = (d, l) => fromRecord(d, 'Chaos Campaign', l);
 const sizeOf = x => x.loose.length + x.groups.reduce((n, g) => n + g.units.length, 0);
-const readKey = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
 const readJson = k => { try { return JSON.parse(readKey(k)); } catch(e){ return null; } };
 const MAKE = {'CC Mercs':mercs, 'Chaos Campaign':chaos};
 const trackerForces = app => { const T = TRACKERS[app]; try { return bundle(readJson(T.data), readJson(T.saved), readKey(T.open), MAKE[app]); } catch(e){ return []; } };
@@ -1220,7 +1424,7 @@ function browserForces(){
 function fileForces(text, name){
   if (/^\s*[{[]/.test(text)){
     let d; try { d = JSON.parse(text); } catch(e){ throw new Error('This file is damaged or incomplete, so it could not be read.'); }
-    if (d.format === FORMAT) throw new Error('That is a Map Campaign file. Use Import file at the top of the page for those.');
+    if (d.format === FORMAT) throw new Error('That is a Map Campaign file. Use Import file under Campaigns for those.');
     if (d.activeContract) return bundle(d.activeContract, d.unitProfiles, d.activeUnitId, mercs);
     if (d.activeData) return bundle(d.activeData, d.savedForces, d.activeForceId, fromAces);
     if (d.forceData) return [('gameMode' in d ? mercs : chaos)(d)];
@@ -1350,6 +1554,8 @@ function syncLinks(){
   const before = JSON.stringify(doc);
   for (const s of SIDES){
     const S = doc.sides[s], L = S.link; linkState[s] = ''; if (!L) continue;
+    if (play && s !== play.side){ linkState[s] = `Up to date as of ${sideName(s)}'s last turn.`; continue; }
+    if (locked()){ linkState[s] = 'Updates again when it is your turn.'; continue; }
     // A campaign file can travel to another player, whose own tracker must not be mistaken for this one
     if (!L.device || L.device !== readKey('btMapCampaignDevice')){ linkState[s] = 'Not live on this device. Import a newer export and choose Update to refresh it.'; continue; }
     const forces = trackerForces(L.app), saved = L.profile && forces.find(x => x.profile === L.profile);
@@ -1376,7 +1582,7 @@ function syncSoon(){
 }
 addEventListener('storage', e => {
   if (e.key === null || Object.values(TRACKERS).some(T => [T.data, T.saved, T.open].includes(e.key))) syncSoon();
-  if (e.key === STORE) say('This campaign was changed in another tab. Reload this page before making changes here.', true);
+  if (e.key === STORE + doc.id) say('This campaign was changed in another tab. Reload this page before making changes here.', true);
 });
 addEventListener('focus', syncSoon);
 
@@ -1384,6 +1590,7 @@ addEventListener('focus', syncSoon);
 // TURNS, BATTLES, LOG
 // ─────────────────────────────────────────
 function renderTurn(){
+  renderRemoteBar(); $('turnBtn').hidden = locked();
   const T = doc.turn, ph = doc.phases, next = T.n && ph[T.phase + 1];
   $('turnLbl').textContent = T.n ? `Turn ${T.n}${ph.length ? ', ' + ph[T.phase] : ''}` : 'Setting up';
   $('turnBtn').textContent = !T.n ? 'Start turn 1' : next ? `Go to ${next}` : `End turn ${T.n}`;
@@ -1402,9 +1609,9 @@ $('turnBtn').onclick = () => {
 function renderLog(){
   const by = new Map(); doc.log.forEach(x => { if (!by.has(x.turn)) by.set(x.turn, []); by.get(x.turn).push(x); });
   $('logList').replaceChildren(...(doc.log.length ? [...by].sort((a, b) => b[0] - a[0]).flatMap(([n, xs]) => [h('h3', {}, n ? 'Turn ' + n : 'Setting up'),
-    h('ul', {}, xs.map(x => h('li', {className:x.kind === 'battle' ? 'battle' : ''}, x.phase && h('span', {className:'ph'}, x.phase + ': '), x.text)))]) : [h('p', {style:'color:var(--text-dim)'}, 'Moves, battles, control and scores are recorded here once turn 1 starts.')]));
+    h('ul', {}, xs.map(x => h('li', {className:['battle','message'].includes(x.kind) ? x.kind : ''}, x.phase && h('span', {className:'ph'}, x.phase + ': '), x.text)))]) : [h('p', {style:'color:var(--text-dim)'}, 'Moves, battles, control and scores are recorded here once turn 1 starts.')]));
 }
-$('logBtn').onclick = () => { renderLog(); $('logNote').value = ''; $('log').showModal(); };
+$('logBtn').onclick = () => { renderLog(); $('logNoteF').hidden = $('logAdd').hidden = locked(); $('logNote').value = ''; $('log').showModal(); };
 $('logAdd').onclick = () => { const t = $('logNote').value.trim(); if (!t) return $('logNote').focus(); commit(() => note('note', t)); $('logNote').value = ''; renderLog(); };
 $('logClose').onclick = () => $('log').close();
 
