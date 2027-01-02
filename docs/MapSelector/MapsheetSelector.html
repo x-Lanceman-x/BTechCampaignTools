@@ -259,6 +259,13 @@ countInput.addEventListener('change', () => {
 const terrainSelect = document.getElementById('terrain');
 terrainSelect.innerHTML = '<option value="random">Random (2D6 roll)</option>' +
   Object.keys(TABLES).map(k => `<option value="${k}">${TABLES[k].name}</option>`).join('');
+// Map Campaign links here with #table=6 to preselect a terrain
+function terrainFromLink(){
+  const m = location.hash.match(/^#table=(\d+)$/);
+  if(m && TABLES[m[1]]) terrainSelect.value = m[1];
+}
+terrainFromLink();
+window.addEventListener('hashchange', terrainFromLink);
 
 function d6(){ return 1 + Math.floor(Math.random()*6); }
 

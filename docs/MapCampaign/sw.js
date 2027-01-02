@@ -1,7 +1,14 @@
 const PREFIX = 'bt-mapcampaign-';
-const CACHE_NAME = PREFIX + 'v2'; // bump this
+const CACHE_NAME = PREFIX + 'v3'; // bump this
 
-self.addEventListener('install', () => self.skipWaiting());
+const OFFLINE_FILES = ['./MapCampaign.html', './manifest.json', './Campaign16.png', './Campaign192.png', './Campaign512.png'];
+
+self.addEventListener('install', event => {
+  self.skipWaiting();
+  // Store the page now so it works offline after the first visit
+  event.waitUntil(caches.open(CACHE_NAME).then(cache =>
+    Promise.allSettled(OFFLINE_FILES.map(url => cache.add(new Request(url, { cache: 'reload' }))))));
+});
 
 // All the tools share one origin, so only clear this tool's own old caches
 self.addEventListener('activate', event => {
